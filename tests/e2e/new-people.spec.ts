@@ -126,8 +126,10 @@ async function chooseAddress({ page, newcomer: { person, handle, publicName } }:
 /** Shares straight away, is told no tool has a line yet, writes them, and publishes. */
 async function publish({ page, newcomer: { tools, handle } }: Visit) {
   const share = page.getByRole("region", { name: "Share every confirmed tool" });
+  // The search listing choice shows a status of its own while it loads, after this one.
+  const status = share.getByRole("status").first();
   await share.getByRole("button", { name: "Preview sharing all confirmed tools" }).click();
-  await expect(share.getByRole("status")).toContainText("Nothing new can be shared.");
+  await expect(status).toContainText("Nothing new can be shared.");
   await share.getByRole("button", { name: "Add lines now" }).click();
   const walk = page.getByRole("region", { name: "Go through your tools" });
   for (const tool of tools) {
@@ -137,12 +139,12 @@ async function publish({ page, newcomer: { tools, handle } }: Visit) {
   }
   await expect(walk.getByRole("heading", { name: "Here's your page" })).toBeFocused();
   await walk.getByRole("button", { name: "Preview your page" }).click();
-  await expect(share.getByRole("status")).toHaveText(`Preview ready. ${tools.length} card${tools.length === 1 ? "" : "s"} will be shared.`);
+  await expect(status).toHaveText(`Preview ready. ${tools.length} card${tools.length === 1 ? "" : "s"} will be shared.`);
   const preview = share.getByRole("region", { name: "Your visitor’s view" });
   await readable(page);
   await preview.getByLabel(APPROVAL).check();
   await preview.getByRole("button", { name: "Publish this preview" }).click();
-  await expect(share.getByRole("status")).toHaveText(`Shared ${toolsLabel(tools.length)}. Your public page is live.`);
+  await expect(status).toHaveText(`Shared ${toolsLabel(tools.length)}. Your public page is live.`);
   await expect(share.getByRole("link", { name: `${SITE}/${handle}` })).toHaveAttribute("href", `${SITE}/${handle}`);
 }
 
