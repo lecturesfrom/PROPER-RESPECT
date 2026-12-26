@@ -3,6 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { build } from "esbuild";
 import { expect, test, type Page } from "@playwright/test";
 
+/** Typed the way a person lists their tools. */
+const TWELVE = "Claude Code, Cursor, GitHub, Clay, Exa, Firecrawl, Spider, n8n, Cloudflare, Vercel, Supabase, PostHog";
 const origin = "http://127.0.0.1:8884";
 const collectionUrl = `${origin}/app/collection`;
 const key = "proper-respect-fresh-user-fixture";
@@ -89,9 +91,11 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
   const status = builder.getByRole("status");
   await expect(builder.getByRole("button", { name: "Sign in to save 0 tools" })).toBeDisabled();
 
-  await builder.getByRole("button", { name: "GTM engineering", exact: true }).click();
-  await expect(status).toHaveText("Added 12 to your list.");
   const search = builder.getByRole("combobox", { name: "Search products" });
+  await search.fill(TWELVE);
+  await expect(builder.getByRole("option")).toContainText("Add all 12");
+  await search.press("Enter");
+  await expect(status).toHaveText("Added 12 to your list.");
   await search.fill("figma");
   await search.press("Enter");
   await builder.getByRole("button", { name: "Remove Supabase" }).click();
@@ -136,7 +140,8 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
   ]]);
   expect(await page.evaluate(storage => sessionStorage.getItem(storage), pendingKey)).toBeNull();
   await page.reload();
-  await expect(builder.getByRole("heading", { name: "Your list (0)" })).toBeVisible();
+  await expect(builder.getByRole("combobox", { name: "Search products" })).toBeVisible();
+  await expect(builder.getByRole("heading", { name: /^Your list/ })).toHaveCount(0);
   expect(errors).toEqual([]);
 }));
 
@@ -144,9 +149,11 @@ test("a tampered stored list restores nothing and the page still works", async (
   await page.addInitScript(storage => sessionStorage.setItem(storage, JSON.stringify({ version: 1, picks: [{ kind: "directory", slug: "clay", status: "PUBLIC" }] })), pendingKey);
   await open(page, DESKTOP, "light");
   const builder = page.getByRole("region", { name: "Build your stack" });
-  await expect(builder.getByRole("button", { name: "GTM engineering", exact: true })).toBeVisible();
+  await expect(builder.getByText("Several at once?", { exact: false })).toBeVisible();
   await expect(builder.getByRole("heading", { name: "Your list (0)" })).toBeVisible();
-  await builder.getByRole("button", { name: "GTM engineering", exact: true }).click();
+  const search = builder.getByRole("combobox", { name: "Search products" });
+  await search.fill(TWELVE);
+  await search.press("Enter");
   await expect(builder.getByRole("button", { name: "Sign in to save 12 tools" })).toBeEnabled();
 });
 
@@ -159,7 +166,7 @@ test("a restored list the account already holds leaves focus in search when the 
   await open(page, DESKTOP, "light");
   const builder = page.getByRole("region", { name: "Build your stack" });
   await expect(builder.getByRole("status")).toHaveText("1 already saved.");
-  await expect(builder.getByRole("heading", { name: "Your list (0)" })).toBeVisible();
+  await expect(builder.getByRole("heading", { name: /^Your list/ })).toHaveCount(0);
   const search = builder.getByRole("combobox", { name: "Search products" });
   await search.fill("figma");
   await search.press("Enter");

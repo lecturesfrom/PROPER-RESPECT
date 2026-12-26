@@ -34,7 +34,7 @@ export type TrayItem =
   | (Readonly<{ key: string; kind: "directory"; slug: string; name: string; domain: string }> & TrayChoice)
   | (Readonly<{ key: string; kind: "typed"; name: string; website?: string }> & TrayChoice);
 
-export type TrayAdded = Readonly<{ added: number; alreadySaved: number; alreadyListed: number; overLimit: number }>;
+export type TrayAdded = Readonly<{ added: number; alreadySaved: number; alreadyListed: number; overLimit: number; /** Of a list added at once, how many joined by the name typed. */ byName?: number }>;
 
 export type SavedSummary = Readonly<{ saved: number; created: number; confirmed: number; unchanged: number }>;
 
@@ -45,13 +45,16 @@ export type Tray = Readonly<{
 }>;
 
 export type TrayAction =
-  | { type: "addStarterSet"; entries: readonly TrayEntry[]; held: readonly string[] }
+  | { type: "addMany"; picks: readonly ListPick[]; held: readonly string[] }
   | { type: "addEntry"; entry: TrayEntry; held: readonly string[] }
   | { type: "addTyped"; name: string; website?: string; resolution: Exclude<TypedResolution, { kind: "refused" }>; held: readonly string[] }
   | { type: "restore"; picks: readonly RestoredPick[]; held: readonly string[] }
   | { type: "setLevel"; key: string; level: RelationshipLevel }
   | { type: "remove"; key: string }
   | { type: "saved"; result: { created: number; confirmed: number; unchanged: number } };
+
+/** One tool from a list typed or pasted all at once: "Notion, Figma, Spotify". */
+export type ListPick = Readonly<{ kind: "directory"; entry: TrayEntry }> | Readonly<{ kind: "typed"; name: string; domain: string }>;
 
 export type StackPick =
   | { kind: "directory"; slug: string; status: TrayStatus; level?: RelationshipLevel }
@@ -68,7 +71,7 @@ export type DirectoryLoad = "loading" | "failed";
 
 /** A failed load never recovers on its own, so it must not offer anything that needs the list. */
 export function directoryNote(load: DirectoryLoad) {
-  return load === "failed" ? "The product list did not load. Reload the page to try again." : "Loading starter sets…";
+  return load === "failed" ? "The product list did not load. Reload the page to try again." : "Loading the product list…";
 }
 
 export function resolveTypedWhenReady(resolver: ((name: string, website?: string) => TypedResolution) | null,
@@ -85,6 +88,26 @@ function typedName(name: string) {
   return name.trim().replace(/\s+/g, " ");
 }
 
+/** The longest text the search box takes, so a whole list can be typed or pasted into it. */
+export const LIST_TEXT_MAX = 4_000;
+const LIST_BREAKS = /[,;\n\r\t\u2022]+/;
+/** A line of a pasted list can start with its own bullet or number: "- Figma", "3. Figma". */
+const LIST_MARKER = /^(?:[-*\u2013\u2014]\s+|\d{1,3}[.)]\s+)/;
+
+/** The names in a typed or pasted list, once each, in order. Text without a comma, semicolon, tab or new line is one name, not a list. */
+export function listedNames(text: string): string[] {
+  if (!LIST_BREAKS.test(text)) return [];
+  const names = text.split(LIST_BREAKS).map(part => typedName(part.trim().replace(LIST_MARKER, ""))).filter(name => name && name.length <= TYPED_NAME_MAX);
+  const spellings = names.map(name => name.toLowerCase());
+  return names.filter((_, index) => spellings.indexOf(spellings[index]) === index);
+}
+
+/** A pasted list on one line, as the search box shows it. Undefined when the text is not a list. */
+export function pastedList(text: string): string | undefined {
+  const names = listedNames(text);
+  return names.length > 1 ? names.join(", ").slice(0, LIST_TEXT_MAX) : undefined;
+}
+
 function choiceOf(choice: TrayChoice): TrayChoice {
   return choice.level ? levelChoice(choice.level) : { status: choice.status };
 }
@@ -98,22 +121,24 @@ function typedItem(name: string, website: string | undefined, domain: string, ch
   return { key: `typed:${JSON.stringify([name.toLowerCase(), domain])}`, kind: "typed", name, ...(trimmed ? { website: trimmed } : {}), ...choiceOf(choice) };
 }
 
-function add(tray: Tray, candidates: readonly TrayItem[], held: readonly string[]): Tray {
+function add(tray: Tray, candidates: readonly TrayItem[], held: readonly string[], fromList = false): Tray {
   const heldSlugs = new Set(held);
   const result = candidates.reduce((next, candidate) => {
     if (candidate.kind === "directory" && heldSlugs.has(candidate.slug)) return { ...next, alreadySaved: next.alreadySaved + 1 };
     if (next.items.some(item => item.key === candidate.key)) return { ...next, alreadyListed: next.alreadyListed + 1 };
     if (next.items.length >= TRAY_LIMIT) return { ...next, overLimit: next.overLimit + 1 };
-    return { ...next, items: [...next.items, candidate], added: next.added + 1 };
-  }, { items: tray.items, added: 0, alreadySaved: 0, alreadyListed: 0, overLimit: 0 });
-  const { items, ...lastAdded } = result;
+    return { ...next, items: [...next.items, candidate], added: next.added + 1, byName: next.byName + (candidate.kind === "typed" ? 1 : 0) };
+  }, { items: tray.items, added: 0, alreadySaved: 0, alreadyListed: 0, overLimit: 0, byName: 0 });
+  const { items, byName, ...counts } = result;
+  // One tool added by name had its name checked in the form; a list's names did not.
+  const lastAdded: TrayAdded = { ...counts, ...(fromList && byName ? { byName } : {}) };
   return { items, lastAdded, saved: lastAdded.added > 0 ? null : tray.saved };
 }
 
 type Handlers = { [Type in TrayAction["type"]]: (tray: Tray, action: Extract<TrayAction, { type: Type }>) => Tray };
 
 const handlers: Handlers = {
-  addStarterSet: (tray, action) => add(tray, action.entries.map(entry => directoryItem(entry)), action.held),
+  addMany: (tray, action) => add(tray, action.picks.map(pick => pick.kind === "directory" ? directoryItem(pick.entry) : typedItem(pick.name, undefined, pick.domain)), action.held, true),
   addEntry: (tray, action) => add(tray, [directoryItem(action.entry)], action.held),
   addTyped: (tray, action) => {
     // A typed pick the server would resolve to a directory product joins as that
@@ -188,6 +213,7 @@ export function addedMessage(added: TrayAdded) {
   if (added.added) parts.push(`Added ${added.added} to your list.`);
   if (added.alreadySaved) parts.push(`${added.alreadySaved} already saved.`);
   if (added.alreadyListed) parts.push(`${added.alreadyListed} already in your list.`);
+  if (added.byName) parts.push(`${added.byName} ${added.byName === 1 ? "isn't" : "aren't"} in our product list, so ${added.byName === 1 ? "its card shows" : "their cards show"} the name as you typed it.`);
   if (added.overLimit) parts.push(`Your list holds ${TRAY_LIMIT} tools. Save these first, then add the rest.`);
   return parts.join(" ");
 }

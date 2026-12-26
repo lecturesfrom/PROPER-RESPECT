@@ -1,0 +1,3 @@
+/* A tool's square mark beside its name: its reviewed app icon, or its initial. */
+.mark { display: grid; place-items: center; flex-shrink: 0; width: var(--tool-mark, 2.5rem); height: var(--tool-mark, 2.5rem); overflow: hidden; border-radius: 22%; background: var(--signal, #d8ff3e); color: #000; font: 800 calc(var(--tool-mark, 2.5rem) * .46)/1 var(--homepage-sans, Arial), Arial, sans-serif; }
+.mark img { display: block; width: 100%; height: 100%; object-fit: contain; }

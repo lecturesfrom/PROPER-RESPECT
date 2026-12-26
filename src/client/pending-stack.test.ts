@@ -17,7 +17,7 @@ function restore(raw: string | null, held: readonly string[] = [], tray: Tray = 
 }
 
 function built(): Tray {
-  let tray = trayReducer(emptyTray, { type: "addStarterSet", entries: [firecrawl, clay], held: [] });
+  let tray = trayReducer(emptyTray, { type: "addMany", picks: [firecrawl, clay].map(entry => ({ kind: "directory" as const, entry })), held: [] });
   tray = trayReducer(tray, { type: "addTyped", name: "Field Notes", website: "field-notes.example", resolution: { kind: "typed", domain: "field-notes.example" }, held: [] });
   tray = trayReducer(tray, { type: "setLevel", key: "directory:firecrawl", level: "TESTING" });
   return trayReducer(tray, { type: "setLevel", key: "directory:clay", level: "PAUSED" });
