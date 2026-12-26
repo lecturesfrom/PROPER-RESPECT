@@ -140,6 +140,10 @@ async function ownerWalk(page: Page, p: string, handle: string, phone: boolean) 
     const add = builder.getByRole("button", { name: "Add to list" });
     if (await add.isVisible()) { notes[`${p}-typed-${name}`] = true; await add.click(); }
   }
+  await search.fill("Procreate, GarageBand, my old notes app");
+  await page.waitForTimeout(300);
+  await shot(page, `${p}-02-whole-list`, false);
+  await search.press("Enter");
   await shot(page, `${p}-03-list`);
   await builder.getByRole("button", { name: /^Sign in to save/ }).click();
   await page.waitForTimeout(1500);
@@ -165,10 +169,10 @@ async function ownerWalk(page: Page, p: string, handle: string, phone: boolean) 
   await walk.screenshot({ path: `${OUT}/${p}-07-walk-end.jpg`, type: "jpeg", quality: 55 });
   const identity = page.locator("#collection-profile");
   await identity.getByLabel("Handle", { exact: true }).fill(handle);
-  await identity.getByRole("button", { name: "Save public identity" }).click();
+  await identity.getByRole("button", { name: "Save your page details" }).click();
   await page.waitForTimeout(1200);
-  const share = page.getByRole("region", { name: "Share every confirmed tool" });
-  await share.getByRole("button", { name: "Preview sharing all confirmed tools" }).click();
+  const share = page.getByRole("region", { name: "Share your tools" });
+  await share.getByRole("button", { name: "Preview your page" }).click();
   await page.waitForTimeout(1500);
   await share.screenshot({ path: `${OUT}/${p}-08-preview.jpg`, type: "jpeg", quality: 55 });
   await share.getByLabel(APPROVAL).check();
@@ -183,5 +187,12 @@ async function ownerWalk(page: Page, p: string, handle: string, phone: boolean) 
   await page.waitForTimeout(1800);
   await shot(page, `${p}-11-return`);
   await shot(page, `${p}-11-return-first`, false);
+  await page.getByRole("link", { name: /Notion/ }).first().click();
+  await page.waitForTimeout(1200);
+  await shot(page, `${p}-12-one-tool`);
+  await page.getByRole("link", { name: "← Back to my collection" }).click();
+  while (await page.locator('.fold-trigger[aria-expanded="false"]').count()) await page.locator('.fold-trigger[aria-expanded="false"]').first().click();
+  await page.waitForTimeout(500);
+  await shot(page, `${p}-13-everything-open`);
   expect(phone).toBeDefined();
 }

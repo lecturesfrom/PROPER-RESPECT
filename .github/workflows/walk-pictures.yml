@@ -24,6 +24,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: node tests/e2e/walk-links.mts
+        continue-on-error: true
       - run: npx playwright install chromium
       - run: npx playwright test --config tests/e2e/walk.config.ts
       - name: Print the pictures (artifact storage is full)
