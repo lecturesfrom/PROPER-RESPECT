@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { expect, test, type Page } from "@playwright/test";
+import { openFolds } from "./folds";
 import { parseMeasurementImport, reviewMeasurementImports } from "../../src/domain/measurements";
 
 const stateKey = "proper-respect-fresh-user-fixture";
@@ -110,6 +111,7 @@ for (const width of [1280, 390]) for (const change of ["invalidate", "delete"]) 
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8883/")
     ? route.fulfill({ contentType: "text/html", body: fixtureHtml }) : route.abort());
   await page.goto("http://127.0.0.1:8883/app/collection");
+  await openFolds(page);
   const review = page.getByRole("group", { name: "Fixture Tool review", exact: true });
   const choices = review.getByRole("group", { name: "Reviewed usage measurements", exact: true });
   const first = choices.getByRole("checkbox", { name: /private-first$/ });
@@ -181,6 +183,7 @@ for (const width of [1280, 390]) test(`selected review revisions and saved conte
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8883/")
     ? route.fulfill({ contentType: "text/html", body: fixtureHtml }) : route.abort());
   await page.goto("http://127.0.0.1:8883/app/collection");
+  await openFolds(page);
   const review = page.getByRole("group", { name: "Fixture Tool review", exact: true });
   const first = review.getByRole("checkbox", { name: /private-first$/ });
   const previewButton = page.getByRole("button", { name: "Preview sharing", exact: true });

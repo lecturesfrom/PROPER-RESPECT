@@ -227,7 +227,7 @@ export function useQuery(ref, args) {
   }
 }
 function located(card) {
-  return { propId: card.prop._id, productId: card.product._id, name: card.product.name, domain: card.product.domain,
+  return { propId: card.prop._id, productId: card.product._id, name: card.product.name, slug: card.product.slug, domain: card.product.domain,
     status: card.prop.status, level: card.prop.level, confirmed: Boolean(card.prop.confirmedAt) || card.prop.visibility !== "DRAFT", goTo: card.prop.goTo ?? false, headline: card.prop.headline };
 }
 export function usePaginatedQuery(ref, args, options) {

@@ -98,7 +98,7 @@ async function signUpAndSave({ page, newcomer: { tools } }: Visit) {
 async function chooseAddress({ page, newcomer: { person, handle, publicName } }: Visit, taken: string | undefined) {
   const identity = page.locator("#collection-profile");
   const handleField = identity.getByLabel("Handle", { exact: true }), nameField = identity.getByLabel("Display name", { exact: true });
-  const save = identity.getByRole("button", { name: "Save public identity" });
+  const save = identity.getByRole("button", { name: "Save your page details" });
   const message = page.locator("p.message");
   // Nobody's sign-in email is ever offered as their public name.
   await expect(nameField).toHaveValue(person.fullName ?? "");
@@ -125,10 +125,10 @@ async function chooseAddress({ page, newcomer: { person, handle, publicName } }:
 
 /** Shares straight away, is told no tool has a line yet, writes them, and publishes. */
 async function publish({ page, newcomer: { tools, handle } }: Visit) {
-  const share = page.getByRole("region", { name: "Share every confirmed tool" });
+  const share = page.getByRole("region", { name: "Share your tools" });
   // The search listing choice shows a status of its own while it loads, after this one.
   const status = share.getByRole("status").first();
-  await share.getByRole("button", { name: "Preview sharing all confirmed tools" }).click();
+  await share.getByRole("button", { name: "Preview your page" }).click();
   await expect(status).toContainText("Nothing new can be shared.");
   await share.getByRole("button", { name: "Add lines now" }).click();
   const walk = page.getByRole("region", { name: "Go through your tools" });
@@ -145,7 +145,7 @@ async function publish({ page, newcomer: { tools, handle } }: Visit) {
   await preview.getByLabel(APPROVAL).check();
   await preview.getByRole("button", { name: "Publish this preview" }).click();
   await expect(status).toHaveText(`Shared ${toolsLabel(tools.length)}. Your public page is live.`);
-  await expect(share.getByRole("link", { name: `${SITE}/${handle}` })).toHaveAttribute("href", `${SITE}/${handle}`);
+  await expect(share.getByRole("link", { name: `${new URL(SITE).host}/${handle}`, exact: true })).toHaveAttribute("href", `${SITE}/${handle}`);
 }
 
 for (const size of SIZES) test(`three new people sign up, publish and are found at once on a ${size.label}, and one of them leaves`, async ({ browser }) => {
@@ -224,7 +224,7 @@ test("someone with a connected mailbox is told to disconnect it first, and nothi
   await data.getByRole("button", { name: "Delete your account" }).click();
   await data.getByLabel("Type delete to confirm").fill("delete");
   await data.getByRole("button", { name: "Delete my account" }).click();
-  await expect(data.getByRole("alert")).toHaveText("Disconnect your mailbox in Sources first, so Google removes this app's access. Then delete your account.");
+  await expect(data.getByRole("alert")).toHaveText("Disconnect your mailbox under Bring in your usage first, so Google removes this app's access. Then delete your account.");
   await expect(data.getByRole("alert")).toBeInViewport();
   await expect(visit.page.getByRole("heading", { level: 1 })).toHaveText("Your collection");
   expect(visit.deletedSignIns).toEqual([]);

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { expect, test } from "@playwright/test";
+import { openFolds } from "./folds";
 
 let fixtureHtml: string;
 test.beforeAll(async () => {
@@ -45,6 +46,7 @@ for (const width of [1280, 390]) for (const mode of ["signin", "signup"]) test(`
   await expect(page.getByRole("heading", { name: "Import Claude Code usage", exact: true })).toBeVisible();
   await expect(page.getByText("Earn your respect.", { exact: true })).toHaveCount(0);
   await expect(page.locator("#collection-profile").getByLabel("Handle", { exact: true })).toHaveValue("");
+  await openFolds(page);
   await expect(page.getByRole("button", { name: "Preview sharing", exact: true })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath(`first-result-source-${width}.png`), fullPage: false });
@@ -95,10 +97,12 @@ for (const width of [1280, 390]) test(`exact first result survives malformed upl
   await expect(result).toContainText("1 Oct 2026 to 5 Oct 2026");
   await expect(result.locator("time[datetime='2026-10-01']").first()).toHaveText("1 Oct 2026");
   await expect(page.locator("#collection-profile").getByLabel("Handle", { exact: true })).toHaveValue("");
+  await openFolds(page);
   await expect(page.getByRole("button", { name: "Preview sharing", exact: true })).toBeDisabled();
   await result.screenshot({ path: testInfo.outputPath(`first-result-exact-${width}.png`) });
   await page.reload();
   await expect(result.getByText(shownExact, { exact: true })).toBeVisible();
+  await openFolds(page);
   await page.getByRole("button", { name: "Another tool", exact: true }).click();
   await expect(first.getByRole("heading", { name: "Import another product’s measurements", exact: true })).toBeFocused();
   await first.getByLabel("Product name", { exact: true }).fill("Fixture Tool");
@@ -117,10 +121,10 @@ for (const width of [1280, 390]) test(`exact first result survives malformed upl
   const relationship = page.getByRole("region", { name: "Fixture Tool", exact: true });
   await relationship.getByRole("combobox", { name: "How it fits", exact: true }).selectOption("WEEKLY");
   await relationship.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
-  await page.getByRole("link", { name: "Set up your public identity", exact: true }).click();
+  await page.getByRole("link", { name: "Pick your page address", exact: true }).click();
   const identity = page.locator("#collection-profile");
   await identity.getByLabel("Handle", { exact: true }).fill("synthetic-owner");
-  await identity.getByRole("button", { name: "Save public identity", exact: true }).click();
+  await identity.getByRole("button", { name: "Save your page details", exact: true }).click();
   const review = page.getByRole("group", { name: "Fixture Tool review", exact: true });
   await review.getByLabel("Share this saved card", { exact: true }).check();
   await review.getByRole("checkbox", { name: /Include 3 reviewed measurements from 2026-10-06/ }).check();
@@ -162,6 +166,7 @@ for (const source of ["claude-code", "codex"] as const) test(`native ${source} i
     await expect(result.getByText("0", { exact: true }).first()).toBeVisible();
     await expect(result.getByText("Unknown", { exact: true }).first()).toBeVisible();
   }
+  await openFolds(page);
   await expect(page.getByRole("button", { name: "Preview sharing", exact: true })).toBeDisabled();
 });
 
@@ -182,6 +187,7 @@ test("GitHub response opens the returned relationship and its exact private coun
   await expect(result).toContainText("1 Jan 2026 to 6 Oct 2026");
   await expect(result.locator("time[datetime='2026-01-01']").first()).toHaveText("1 Jan 2026");
   await expect(result.getByRole("button", { name: "Confirm and save privately", exact: true })).toBeVisible();
+  await openFolds(page);
   await expect(page.getByRole("button", { name: "Preview sharing", exact: true })).toBeDisabled();
 });
 
@@ -240,6 +246,7 @@ for (const width of [1280, 390]) test(`manual source hands off and finishes afte
   await expect(page.getByRole("heading", { name: "Add another source", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Start with one tool", exact: true })).toHaveCount(0);
   await page.reload();
+  await openFolds(page);
   await expect(page.getByRole("heading", { name: "Add another source", exact: true })).toBeVisible();
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem("proper-respect-fresh-user-fixture")!));
   expect(state.cards).toHaveLength(1);
@@ -267,15 +274,24 @@ for (const [width, height] of [[1280, 900], [390, 844]]) for (const claimed of [
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8883/")
     ? route.fulfill({ contentType: "text/html", body: fixtureHtml }) : route.abort());
   await page.goto("http://127.0.0.1:8883/app/collection");
-  await expect(page.getByRole("heading", { name: "Add another source", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bring in your usage", exact: true })).toBeVisible();
   const order = await page.evaluate(() => [...document.querySelector("main.onboarding-shell")!.children].flatMap(element => {
     const heading = element.matches("h1, h2") ? element : element.querySelector("h1, h2");
     return heading && !element.matches("nav") ? [heading.textContent!.trim()] : [];
   }));
   testInfo.annotations.push({ type: "page order", description: order.join(" > ") });
   // The seeded cards have a line but no level, so the walkthrough offers itself right after the stack.
-  expect(order).toEqual(["Your collection", "Build your stack", "Go through your tools", "My collection", "Add a tool", claimed ? "Your page address" : "Choose your handle", "Choose what to share", "Bring in supporting context", "Download your data"]);
-  await expect(page.locator(".collection-navigation a")).toHaveText(["Build your stack", "Collection", "Add a tool", "Your handle", "Sharing", "Sources"]);
+  expect(order).toEqual(["Your collection", "Build your stack", "Go through your tools", "My collection", claimed ? "Your page address" : "Pick your page address", "Share your page", "Bring in your usage", "Download your data"]);
+  const workspace = page.getByRole("navigation", { name: "Your collection workspace" });
+  // The seeded lines are written, so the one step to do now is the address, or sharing once there is one.
+  await expect(workspace.locator('[aria-current="step"]')).toHaveAccessibleName(claimed ? /Share your page/ : /Pick your page address/);
+  await expect(workspace.getByRole("link")).toHaveCount(7);
+  // What most people skip waits behind one line each, and opens when asked for.
+  await expect(page.getByLabel("Product name", { exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Preview sharing", exact: true })).toBeHidden();
+  await workspace.getByRole("link", { name: "Usage and accounts" }).click();
+  await expect(page.getByRole("heading", { name: "Add another source", exact: true })).toBeVisible();
+  await openFolds(page);
   const identity = page.locator("#collection-profile");
   if (claimed) {
     await expect(identity).toContainText("Your page address: /synthetic-stack. Nothing is public there until you share.");
