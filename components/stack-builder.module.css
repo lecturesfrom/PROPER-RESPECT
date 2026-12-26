@@ -22,7 +22,6 @@
 .option[aria-disabled="true"] strong { font-weight: 600; }
 
 .typed { margin-block: 1rem 0; }
-.typed > summary { cursor: pointer; font-weight: 800; padding-block: .5rem; }
 .typed :global(.form-grid) { margin-top: .75rem; }
 .typed input { min-width: 0; width: 100%; box-sizing: border-box; color: var(--ink); }
 
@@ -52,7 +51,7 @@
 .skipped h4 { margin: 0 0 .5rem; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; }
 .skipped ul { margin: 0; padding-inline-start: 1.2rem; line-height: 1.6; }
 
-.chip:focus-visible, .search:focus-visible, .item select:focus-visible, .remove:focus-visible, .typed > summary:focus-visible, .typed input:focus-visible {
+.chip:focus-visible, .search:focus-visible, .item select:focus-visible, .remove:focus-visible, .typed :global(.collection-disclosure):focus-visible, .typed input:focus-visible {
   outline: 3px solid var(--respect-red);
   outline-offset: 2px;
 }

@@ -258,9 +258,14 @@ test("ArrowUp on a fresh query makes the last option active, and Enter adds that
   await expect(options.last()).toContainText("Add “ca”");
   const count = await options.count();
   expect(count).toBeGreaterThan(SEVERAL);
+  const byHand = builder.getByRole("button", { name: "Add a tool with its website" });
+  await expect(byHand).toHaveAttribute("aria-expanded", "false");
   await search.press("ArrowUp");
   expect((await search.getAttribute("aria-activedescendant"))?.endsWith(`option-${count - 1}`)).toBe(true);
   await search.press("Enter");
+  // Picking a tool the directory doesn't have opens the closed form at its name.
+  await expect(byHand).toHaveAttribute("aria-expanded", "true");
+  await expect(builder.getByLabel("Tool name")).toBeFocused();
   await expect(builder.getByLabel("Tool name")).toHaveValue("ca");
   await builder.getByRole("button", { name: "Add to list" }).click();
   await expect(builder.getByRole("list", { name: "Your list (1)" }).locator("strong")).toHaveText(["ca"]);
