@@ -511,7 +511,9 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
         <p className="onboarding-kicker">SHARING / YOUR CHOICE</p>
         <h2 id="collection-sharing-title">Share your page</h2>
         <ShareAllSection identityClaimed={publicIdentityClaimed} basis={shareAllBasis} profileUrl={publicProfileUrl} onSetUpIdentity={focusHandle}
-          onAddLines={state.privateInventoryAvailable ? propIds => setLinesRequest({ propIds }) : undefined} previewRequest={sharePreviewRequest} />
+          onAddLines={state.privateInventoryAvailable ? propIds => setLinesRequest({ propIds }) : undefined} previewRequest={sharePreviewRequest}
+          // What the page said before publishing ("Visitors see it after your next publish") is out of date now.
+          onPublished={() => setMessage("")} />
         <Fold title="Choose card by card: links, costs and usage" hint="For referral links, prices, dates and usage numbers, or to change a card that is already public.">
         <fieldset>
           <legend>Cost visibility</legend>

@@ -14,9 +14,9 @@ import { errorMessage } from "@/src/domain/user-error";
 
 type Preview = ShareAllPreview<PublicProfile>;
 
-export function ShareAllSection({ identityClaimed, basis, profileUrl, onSetUpIdentity, onAddLines, previewRequest }: {
+export function ShareAllSection({ identityClaimed, basis, profileUrl, onSetUpIdentity, onAddLines, onPublished, previewRequest }: {
   identityClaimed: boolean | null; basis: string; profileUrl: string; onSetUpIdentity: () => void;
-  onAddLines?: (propIds: readonly string[]) => void; previewRequest?: number;
+  onAddLines?: (propIds: readonly string[]) => void; onPublished?: () => void; previewRequest?: number;
 }) {
   const convex = useConvex();
   const publishSelected = useMutation(api.onboarding.publishSelected);
@@ -30,6 +30,7 @@ export function ShareAllSection({ identityClaimed, basis, profileUrl, onSetUpIde
     }}
     onPublish={async preview => {
       await publishSelected({ selections: [], shareAllConfirmed: true, expectedPublicationRevision: preview.revision, expectedPreviewHash: preview.previewHash });
+      onPublished?.();
     }} />;
 }
 

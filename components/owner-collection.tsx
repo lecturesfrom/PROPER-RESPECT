@@ -48,8 +48,10 @@ export function RelationshipFinder({ records, complete, loading, onLoadMore }: {
   }, [query, view, complete, loading, onLoadMore]);
   const matches = records.filter(row => matchesView(row, view) && `${row.name} ${row.domain}`.toLocaleLowerCase().includes(query));
   // A view with nothing in it is left out once everything has been read, so four saved tools don't come with seven buttons.
-  const shownViews = views.filter(option => option === view || option === "My tools" || !complete || records.some(row => matchesView(row, option)));
-  const discoveries = records.some(row => !row.confirmed);
+  // One that would show just what My tools shows is left out too.
+  const count = (option: View) => records.filter(row => matchesView(row, option)).length;
+  const discoveries = count("Discoveries") > 0;
+  const shownViews = views.filter(option => option === view || option === "My tools" || !complete || (count(option) > 0 && (discoveries || count(option) < count("My tools"))));
   // Two records of one tool look alike, so only those carry their record's own mark.
   const twice = new Set(records.map(row => `${row.name}|${row.domain}`).filter((key, index, all) => all.indexOf(key) !== index));
   return <>

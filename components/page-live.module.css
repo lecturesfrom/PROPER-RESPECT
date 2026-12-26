@@ -14,6 +14,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .live[data-fresh] { animation: land .45s cubic-bezier(.2, 1.4, .4, 1) both; }
   .live[data-fresh] .art { animation: bump .5s .15s cubic-bezier(.2, 1.6, .4, 1) both; }
-  @keyframes land { from { transform: translateY(1.25rem) rotate(-1.2deg); opacity: 0; } }
+  @keyframes land { from { transform: translateY(1.25rem) rotate(-1.2deg); } }
   @keyframes bump { from { transform: scale(1.25); } }
 }

@@ -254,7 +254,7 @@ for (const width of [1280, 390]) for (const [choice, status] of [
   await expect(page.getByRole("heading", { name: "See your first private result" })).toBeVisible();
   await add.getByLabel("How do you use it?", { exact: true }).selectOption(choice);
   await add.getByRole("button", { name: "Save tool privately" }).click();
-  await expect(page.getByRole("link", { name: "Review your collection" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "See your tools" })).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("proper-respect-fresh-user-fixture")!));
   expect(saved.cards[0].prop).toMatchObject({ status: status ?? "TESTING", visibility: status ? "PRIVATE" : "DRAFT", note: "" });
   expect(saved.history).toHaveLength(status ? 1 : 0);
@@ -330,7 +330,7 @@ for (const width of [1280, 390]) test(`first private manual card reaches exact p
   await add.getByLabel("Website (optional)", { exact: true }).fill("https://field-notes.example");
   await add.getByLabel("What you want to remember (optional)").fill("I tried it for research notes.");
   await add.getByRole("button", { name: "Save tool privately" }).click();
-  await expect(page.getByRole("link", { name: "Review your collection" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "See your tools" })).toBeVisible();
   await expect(page).not.toHaveURL(/#relationship=/);
   await page.getByRole("link", { name: /Field Notes/ }).click();
   await expect(page).toHaveURL(/#relationship=manual-prop$/);
@@ -533,7 +533,7 @@ for (const width of [1280, 390]) test(`owner finds later duplicate records, save
   await collection.getByRole("searchbox", { name: "Find a tool" }).fill("Shared Tool");
   await expect(collection.getByText("2 tools.", { exact: true })).toBeVisible();
   await collection.screenshot({ path: testInfo.outputPath(`2026-10-06-collection-finder-${width}.png`) });
-  await collection.getByRole("link", { name: /Shared Tool Using/ }).click();
+  await collection.getByRole("link", { name: /Shared Tool.*Using/ }).click();
   await expect(page).toHaveURL(/#relationship=record-32$/);
   const focused = page.getByRole("region", { name: "Shared Tool", exact: true });
   await expect(focused.getByRole("heading", { name: "Shared Tool", exact: true })).toBeFocused();
@@ -565,9 +565,9 @@ for (const width of [1280, 390]) test(`owner finds later duplicate records, save
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await focused.getByRole("link", { name: "Back to my collection" }).click();
   await collection.getByRole("button", { name: "Used before", exact: true }).click();
-  await expect(collection.getByRole("link", { name: /Shared Tool Stopped using/ })).toBeVisible();
+  await expect(collection.getByRole("link", { name: /Shared Tool.*Stopped using/ })).toBeVisible();
   await collection.getByRole("button", { name: "Discoveries", exact: true }).click();
-  await expect(collection.getByRole("link", { name: /Shared Tool Needs your decision/ })).toBeVisible();
+  await expect(collection.getByRole("link", { name: /Shared Tool.*Needs your decision/ })).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("proper-respect-fresh-user-fixture")!));
   expect(saved.cards[33].prop).toMatchObject({ visibility: "DRAFT", note: "Unreviewed source text", relationshipVersion: 0 });
   expect(saved.history).toHaveLength(2);
