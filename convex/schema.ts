@@ -454,6 +454,9 @@ export default defineSchema({
     // and publishing is refused until an operator restores it.
     takenDownAt: v.optional(v.string()),
     takedownReason: v.optional(v.string()),
+    // The owner deleted their account during that takedown. The row then only keeps the address from being claimed
+    // again, and a restore is refused because there is no page to bring back.
+    ownerDeletedAt: v.optional(v.string()),
   }).index("by_handle", ["handle"]),
 
   // Search read model (C1). Only syncSearchListing in publicProfiles.ts writes these, from what a listed public

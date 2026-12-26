@@ -99,7 +99,7 @@ async function deletePublicPage(ctx: MutationCtx, user: Doc<"users">) {
   const published = await ctx.db.query("publishedProfiles").withIndex("by_handle", q => q.eq("handle", user.handle)).unique();
   if (!published) return;
   if (published.takenDownAt) {
-    await ctx.db.patch(published._id, { cardPropIds: [], profile: { handle: published.handle, displayName: published.handle, bio: "", cards: [] } });
+    await ctx.db.patch(published._id, { ownerDeletedAt: new Date().toISOString(), cardPropIds: [], profile: { handle: published.handle, displayName: published.handle, bio: "", cards: [] } });
     return;
   }
   // Only an operator writes aliases, one per moved page, so the table stays small enough to filter.

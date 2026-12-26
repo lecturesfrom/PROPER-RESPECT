@@ -167,6 +167,17 @@ test("a page taken down after a report keeps its address blocked, with its conte
   await expect(asStayer.mutation(api.onboarding.claimHandle, { handle: `old-${leaver.handle}`, displayName: "Stayer", bio: "" })).rejects.toThrow("reserved by an existing public profile");
 });
 
+test("clearing the review of a page whose owner deleted their account doesn't bring back an empty page", async () => {
+  const { t, leaver, asLeaver, finish } = await twoAccounts();
+  await t.mutation(internal.publicProfiles.takeDownHandle, { handle: leaver.handle, reason: "Reported.", dryRun: false });
+  await asLeaver.mutation(api.accountRecovery.deleteMyAccount, { confirmation: "delete" });
+  await finish();
+  for (const handle of [leaver.handle, `old-${leaver.handle}`]) for (const dryRun of [true, false]) {
+    expect(await t.mutation(internal.publicProfiles.restoreHandle, { handle, dryRun })).toMatchObject({ status: "account-deleted", handle: leaver.handle, takedownReason: "Reported." });
+    expect(await t.query(api.publicProfiles.getByHandleV2, { handle })).toBeNull();
+  }
+});
+
 test("a connected mailbox is disconnected first, so its access is revoked rather than forgotten", async () => {
   const { everything, asLeaver } = await twoAccounts({ mailbox: "CONNECTED" });
   const before = await everything();

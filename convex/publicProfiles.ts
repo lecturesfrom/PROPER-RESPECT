@@ -149,6 +149,7 @@ export const restoreHandle = internalMutation({
     const summary = { handle: publication.handle, revision: publication.revision, cardCount: publication.profile.cards.length };
     if (!publication.takenDownAt) return { status: "not-taken-down" as const, ...summary };
     const record = { takenDownAt: publication.takenDownAt, takedownReason: publication.takedownReason };
+    if (publication.ownerDeletedAt) return { status: "account-deleted" as const, ...summary, ...record };
     if (args.dryRun) return { status: "ready" as const, ...summary, ...record };
     await ctx.db.patch(publication._id, { takenDownAt: undefined, takedownReason: undefined });
     await syncSearchListing(ctx, publication.handle);
