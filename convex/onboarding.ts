@@ -691,9 +691,13 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
     throw userError("Claim your public handle before sharing your stack.");
   }
   const removeAllCards = change.kind === "REMOVE_ALL";
-  // An older account can still hold its sign-in email or a placeholder as its name. Clearing the page never waits for a
-  // better one; the handle, which is already public, stands in.
-  const displayName = chosenDisplayName(user.displayName) || (removeAllCards ? user.handle : "");
+  const published = await ctx.db.query("publishedProfiles").withIndex("by_handle", q => q.eq("handle", user.handle)).unique();
+  // An older account can still hold its sign-in email or a placeholder as its name. Taking cards off a page never waits
+  // for a better one; the handle, which is already public, stands in. A name left blank is still asked for first,
+  // unless everything is coming down.
+  const onlyRemoves = removeAllCards || (change.kind === "SELECTED" && published !== null && user.displayName.trim() !== ""
+    && change.selections.length > 0 && change.selections.every(selection => !selection.publish));
+  const displayName = chosenDisplayName(user.displayName) || (onlyRemoves ? user.handle : "");
   if (!displayName) throw userError("Add the display name you want on your page, then share.");
   const allProps = await ctx.db.query("props").withIndex("by_user", q => q.eq("userId", user._id)).collect();
   const propsById = new Map(allProps.map(prop => [prop._id, prop]));
@@ -705,7 +709,6 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
       throw userError("Unpublish all handles up to 1,000 public cards and daily refreshes at once. Remove cards 100 at a time in Choose what to share, then try again, or ask through the contact page.");
     }
   }
-  const published = await ctx.db.query("publishedProfiles").withIndex("by_handle", q => q.eq("handle", user.handle)).unique();
   if (removeAllCards) {
     // Remove-all only takes cards down; it must never create a first publication.
     if (!published) throw userError("There is no published page to remove cards from.");
