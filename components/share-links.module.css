@@ -1,0 +1,9 @@
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.links > :is(a, button) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; box-sizing: border-box; padding: .6rem 1.1rem; border: 2px solid currentColor; background: transparent; color: inherit; font: 800 .95rem/1.2 var(--homepage-sans), Arial, sans-serif; text-decoration: none; cursor: pointer; }
+.links > .copy { background: var(--share-solid, var(--ink)); border-color: var(--share-solid, var(--ink)); color: var(--share-solid-text, var(--action-text)); }
+.links > :is(a, button):hover { text-decoration: underline; text-underline-offset: .2em; }
+.links > :is(a, button):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.status { flex-basis: 100%; margin: 0; font-weight: 700; }
+.status:empty { display: none; }
+.manual { flex-basis: 100%; display: grid; gap: .4rem; font-weight: 700; }
+.manual input { width: 100%; box-sizing: border-box; min-height: 44px; padding: .6rem .8rem; border: 1px solid var(--control-line); color: var(--ink); background: var(--input); font: inherit; font-weight: 400; }

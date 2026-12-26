@@ -7,6 +7,7 @@ import type { PublicProfile } from "@/src/domain/public-profile";
 import { isHttpUrl } from "@/src/domain/http-url";
 import { canApproveShare, initialShareState, previewSummary, shareFlow, skipReasonText, type ShareAllPreview, type ShareEvent, type ShareState } from "@/src/client/share-all-flow";
 import { SharingPreview } from "./sharing-preview";
+import { PageLive } from "./page-live";
 import { SearchListingChoice } from "./search-listing-choice";
 import styles from "./stack-builder.module.css";
 import { errorMessage } from "@/src/domain/user-error";
@@ -88,22 +89,22 @@ export function ShareAllStep({ identityClaimed, basis, profileUrl, onSetUpIdenti
   const liveUrl = isHttpUrl(resolvedUrl) ? resolvedUrl : null;
 
   return <section id="share-all" className={styles.share} aria-labelledby="share-all-title" tabIndex={-1}>
-    <h3 id="share-all-title">Share every confirmed tool</h3>
-    <p>One preview covers every tool you have confirmed privately. Nothing becomes public until you approve that exact preview.</p>
+    <h3 id="share-all-title">Share your tools</h3>
+    <p>See your page the way visitors will, then publish it. Nothing goes public before that.</p>
     {state.step === "needsHandle" && (identityClaimed === null
-      ? <p>Public identity status is unavailable. Reload before sharing.</p>
+      ? <p>We couldn&apos;t check your page address. Reload before sharing.</p>
       : <>
-        <p>Sharing needs a public handle first. Your tools stay private while you choose one.</p>
-        <button type="button" className="secondary-action" onClick={onSetUpIdentity}>Choose your public handle</button>
+        <p>Your page needs an address first. Your tools stay private while you pick one.</p>
+        <button type="button" className="primary-action" onClick={onSetUpIdentity}>Pick your page address</button>
       </>)}
     {state.step !== "needsHandle" && <div className="action-row">
-      <button type="button" className="primary-action" disabled={state.step === "previewing" || state.step === "publishing"} onClick={() => void preview()}>
-        {state.step === "previewing" ? "Preparing preview…" : "Preview sharing all confirmed tools"}
+      <button type="button" className={state.step === "published" ? "secondary-action" : "primary-action"} disabled={state.step === "previewing" || state.step === "publishing"} onClick={() => void preview()}>
+        {state.step === "previewing" ? "Preparing preview…" : state.step === "published" ? "Preview again" : "Preview your page"}
       </button>
     </div>}
     <p role="status" className={styles.status}>{statusText(state)}</p>
     <p role="alert" className={styles.error}>{state.step === "error" ? state.message : ""}</p>
-    {state.step === "published" && liveUrl && <p className={styles.live}>Your public page: <a href={liveUrl} target="_blank" rel="noreferrer">{liveUrl}</a></p>}
+    {state.step === "published" && liveUrl && <PageLive url={liveUrl} fresh />}
     {shown && <>
       {onAddLines && needsLine.length > 0 && <div className={styles.addLines}>
         <p>{needsLine.length === 1 ? "1 tool has" : `${needsLine.length} tools have`} no line yet, so {needsLine.length === 1 ? "it stays" : "they stay"} private. A card shows only with a line in your own words.</p>
