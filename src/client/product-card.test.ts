@@ -7,6 +7,7 @@ import { ProductCard } from "../../components/product-card";
 import { ProductBrandDetails } from "../../components/product-brand-details";
 import type { ActivityModule, PublicProfile } from "../domain/public-profile";
 import { productBrandSnapshotSchema, type ProductBrandSnapshot } from "../domain/product-brand";
+import { listedToolSlug } from "../domain/search-listing";
 
 type Card = PublicProfile["cards"][number];
 
@@ -1338,6 +1339,16 @@ test("on a listed public page the tool's name opens its tool page; anywhere else
   expect(card()(".card-title h2 a")).toHaveLength(0);
   expect(card({ toolPageLink: true, sample: true })(".card-title a[href^='/tools/']")).toHaveLength(0);
   expect(card({ toolPageLink: true, audience: "owner" })(".card-title a[href^='/tools/']")).toHaveLength(0);
+});
+
+test("a tool added by name opens the tool page it shares with everyone who added that name (#244)", () => {
+  const typed = { ...baseCard, product: { ...baseCard.product, slug: "manual-davinci-0123456789abcdef012345", name: "DaVinci Resolve", domain: "" } };
+  const href = (card: typeof typed) => load(renderToStaticMarkup(createElement(ProductCard, { card, index: 0, toolPageLink: true })))(".card-front .card-title h2 a").attr("href");
+  expect(href(typed)).toBe("/tools/named-davinci-resolve");
+  // With a website, it opens the page search lists it under, which is that website's own.
+  const withWebsite = { ...typed, product: { ...typed.product, domain: "blackmagicdesign.com" } };
+  expect(href(withWebsite)).toBe(`/tools/${listedToolSlug(withWebsite.product)}`);
+  expect(href(withWebsite)).not.toBe(href(typed));
 });
 
 test("a wordmark card links its drawn wordmark, keeping the hidden name for screen readers", () => {

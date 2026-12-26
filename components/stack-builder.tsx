@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useReducer, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { useMutation } from "convex/react";
 import { SignInButton } from "@clerk/nextjs";
 import { makeFunctionReference } from "convex/server";
@@ -75,12 +77,14 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [typedOpen, setTypedOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [restored, setRestored] = useState(false);
   const attempt = useRef<SaveAttempt | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
+  const typedName = useRef<HTMLInputElement>(null);
   const focusSave = useRef(false);
 
   const restoreInto = useRef({ held, signedIn: mode.kind === "signed-in" });
@@ -143,11 +147,23 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
 
   function choose(option: Option) {
     if (option.kind === "entry" && option.state !== "available") return;
-    dispatch(option.kind === "entry"
-      ? { type: "addEntry", entry: option.entry, held }
-      : { type: "addTyped", name: option.name, resolution: { kind: "typed", domain: "" }, held });
     setQuery("");
     setActive(-1);
+    if (option.kind === "typed") {
+      // What was typed to search is rarely the product's name as its card should show it ("davinci resolve"), so the
+      // name opens for the owner to check before it joins the list. Nothing is rewritten for them.
+      // The form has to be on screen before its name field can take focus.
+      flushSync(() => { setOpen(false); setTypedOpen(true); });
+      if (typedName.current) {
+        // A website typed into the form earlier belongs to whatever was being added then, not to this pick.
+        typedName.current.form?.reset();
+        typedName.current.value = option.name;
+        typedName.current.focus();
+        typedName.current.select();
+      }
+      return;
+    }
+    dispatch({ type: "addEntry", entry: option.entry, held });
     search.current?.focus();
   }
 
@@ -180,6 +196,7 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
     setError("");
     dispatch({ type: "addTyped", name, website, resolution, held });
     form.reset();
+    search.current?.focus();
   }
 
   async function saveTray(onSave: (args: SaveArgs) => Promise<SaveResult>) {
@@ -231,19 +248,22 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
             {option.kind === "entry" ? <>
               <strong>{option.entry.name}</strong>
               <span>{option.state === "available" ? option.entry.domain : STATE_NOTES[option.state]}</span>
-            </> : <><strong>Add “{option.name}”</strong><span>Not in the directory. Add it by name.</span></>}
+            </> : <><strong>Add “{option.name}”</strong><span>Not in the directory. Check its name, then add it.</span></>}
           </li>)}
         </ul>}
       </div>
 
-      <details className={styles.typed}>
-        <summary>Add a tool with its website</summary>
-        <form className="form-grid" onSubmit={event => { event.preventDefault(); addTyped(event.currentTarget); }}>
-          <label>Tool name<input name="name" maxLength={120} required autoComplete="off" /></label>
-          <label>Website (optional)<input name="website" inputMode="url" placeholder="product.com" autoComplete="off" /></label>
-          <div className="action-row full"><button type="submit" className="secondary-action">Add to list</button></div>
-        </form>
-      </details>
+      <Collapsible className={styles.typed} open={typedOpen} onOpenChange={setTypedOpen}>
+        <CollapsibleTrigger className="collection-disclosure">Add a tool with its website</CollapsibleTrigger>
+        <CollapsiblePanel keepMounted>
+          <p className={styles.hint}>Write the name the way it should read on your card. Its website is optional.</p>
+          <form className="form-grid" onSubmit={event => { event.preventDefault(); addTyped(event.currentTarget); }}>
+            <label>Tool name<input ref={typedName} name="name" maxLength={TYPED_NAME_MAX} required autoComplete="off" /></label>
+            <label>Website (optional)<input name="website" inputMode="url" placeholder="product.com" autoComplete="off" /></label>
+            <div className="action-row full"><button type="submit" className="secondary-action">Add to list</button></div>
+          </form>
+        </CollapsiblePanel>
+      </Collapsible>
 
       <h3 className={styles.trayTitle} id={`${ids}-tray`}>Your list ({tray.items.length})</h3>
       {tray.items.length === 0 && <p className={styles.hint}>Nothing picked yet. Choose a role or search above.</p>}

@@ -211,6 +211,14 @@ test.each(["", "   ", "\t\n"])("blank display name %j cannot replace a usable pu
   expect((await owner.query(api.onboarding.previewPublication, { selections: [] })).profile.displayName).toBe("Saved owner");
 });
 
+test("an email address is refused as the public display name", async () => {
+  const { t, owner, userId } = await fixture();
+  const before = await t.run(ctx => ctx.db.get(userId));
+  await expect(owner.mutation(api.onboarding.claimHandle, { handle: "owner", displayName: " owner@example.com ", bio: "" }))
+    .rejects.toMatchObject({ name: "ConvexError", data: "That's an email address, and your display name is public. Use the name you want people to see." });
+  expect(await t.run(ctx => ctx.db.get(userId))).toEqual(before);
+});
+
 test.each([
   ["displayName", 80, true], ["displayName", 81, false],
   ["bio", 500, true], ["bio", 501, false],

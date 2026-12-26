@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { cardStatusLabel, isRelationshipLevel, levelStatus, type RelationshipStatus } from "./relationship-level";
 
 // The one place that decides who search, tool pages and the sitemap show. The owner was least sure of these
@@ -9,6 +11,28 @@ export const LISTED_BY_DEFAULT = true;
 export const SHOW_PAST_USERS = true;
 /** A tool added by name has an identity per owner, so it would split by person and never gather a list of people. */
 const PER_OWNER_TOOL_PREFIX = "manual-";
+/**
+ * Search lists a tool added by name under its name instead, so two people who both add "DaVinci Resolve" meet on one
+ * tool page. The directory reserves this prefix, so a named tool never lands on a directory product's page.
+ */
+export const NAMED_TOOL_PREFIX = "named-";
+/** A tool page's slug is handle-shaped, so it is at most this long. */
+const TOOL_SLUG_MAX = 39;
+/** Hex characters of a website's key in a named slug: enough that two websites meeting by chance isn't a concern. */
+const WEBSITE_KEY_LENGTH = 8;
+/**
+ * Symbols that tell one tool from another ("C", "C++" and "C#"), spelled out as words so dropping them never joins two
+ * tools. Spaces, hyphens and other punctuation only separate words.
+ */
+const SPOKEN_SYMBOLS: Readonly<Record<string, string>> = { "+": "plus", "#": "sharp", "&": "and", "@": "at", ".": "dot", "*": "star" };
+const SPOKEN_SYMBOL = /[+#&@.*]/g;
+/**
+ * Everything a named slug may be built from: plain letters and digits, the spoken symbols, and punctuation that only
+ * separates words. Any other character, such as "ø", "ß", "日" or "$", has no faithful plain spelling, and dropping it
+ * would join "Mø" with "M", so such a name stays off tool pages.
+ * https://regex101.com/?regex=%5E%5Ba-z0-9%2B%23%26%40.*%5Cs%5C-_'%E2%80%99!%3F%2C%3A%3B()%2F%22%5D*%24&testString=c%2B%2B%20%26%20m%C3%B8
+ */
+const NAMED_SLUG_SOURCE = /^[a-z0-9+#&@.*\s\-_'’!?,:;()/"]*$/;
 
 /** The longest search a visitor may send. Longer input is refused, never cut short. */
 export const SEARCH_QUERY_MAX = 80;
@@ -39,11 +63,14 @@ export const LISTED_TOOLS_MAX = 500;
 /** The longest "continue after" mark a tool page accepts for its next page of people. */
 export const TOOL_CURSOR_MAX = 200;
 
+/** What a card says about its product that decides its tool page. The domain is empty for a tool added with no website. */
+export type ListedProduct = { slug: string; name: string; domain?: string };
+
 /** The public page as a visitor reads it, after takedowns and the read filters. Null when nothing is public at the handle. */
 export type ListingProfile = {
   handle: string;
   displayName: string;
-  cards: readonly { product: { slug: string; name: string }; status: RelationshipStatus; level?: string }[];
+  cards: readonly { product: ListedProduct; status: RelationshipStatus; level?: string }[];
 };
 
 export type SearchListing = {
@@ -60,6 +87,34 @@ const COMBINING_MARKS = /\p{M}+/gu;
  * by its characters and bySortName does the same, so the first people it picks are the first the list shows.
  */
 const sortKey = (name: string) => name.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
+
+/** A name folded to plain lowercase words for a slug, or null when it can't be done without risking a join of two tools. */
+function namedToolWords(name: string): string | null {
+  const folded = name.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
+  if (!NAMED_SLUG_SOURCE.test(folded)) return null;
+  return folded.replace(SPOKEN_SYMBOL, symbol => ` ${SPOKEN_SYMBOLS[symbol]} `).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || null;
+}
+
+/**
+ * The tool page a card is listed under: a directory product's own slug, or for a tool added by name, its name folded to
+ * plain lowercase words ("DaVinci Resolve" and "davinci resolve" meet at named-davinci-resolve), with symbols that
+ * name a different tool spelled out (C++ is named-c-plus-plus, never named-c). A tool added with a website also carries
+ * a short key made from its name and that website, so two products that share a name never share a page. Null when the
+ * name leaves no letters or digits, holds a character with no plain spelling, or is too long for a slug with no key to
+ * tell it apart: dropping a character or cutting the name short could join two different tools.
+ */
+export function listedToolSlug(product: ListedProduct): string | null {
+  if (!product.slug.startsWith(PER_OWNER_TOOL_PREFIX)) return product.slug;
+  const words = namedToolWords(product.name);
+  if (!words) return null;
+  if (product.domain) {
+    const key = bytesToHex(sha256(new TextEncoder().encode(`${words} ${product.domain}`))).slice(0, WEBSITE_KEY_LENGTH);
+    const room = TOOL_SLUG_MAX - NAMED_TOOL_PREFIX.length - WEBSITE_KEY_LENGTH - 1;
+    return `${NAMED_TOOL_PREFIX}${words.slice(0, room).replace(/-+$/, "")}-${key}`;
+  }
+  const slug = `${NAMED_TOOL_PREFIX}${words}`;
+  return slug.length <= TOOL_SLUG_MAX ? slug : null;
+}
 
 /** The order people are shown in: by the stored key, character by character, exactly as the database index orders it. */
 export function bySortName(a: { sortName: string }, b: { sortName: string }): number {
@@ -81,11 +136,17 @@ export function searchListing(profile: ListingProfile | null, listedInSearch: bo
   // A name that is an email address was never chosen as a name, so the handle stands in for it.
   const displayName = profile.displayName.includes("@") ? handle : profile.displayName;
   const rows = profile.cards
-    .filter(card => !card.product.slug.startsWith(PER_OWNER_TOOL_PREFIX) && (SHOW_PAST_USERS || !usedBefore(card)))
-    .map(card => ({
-      productSlug: card.product.slug, productName: card.product.name, searchText: `${card.product.name} ${card.product.slug.replaceAll("-", " ")}`,
-      usedBefore: usedBefore(card), levelLabel: cardStatusLabel({ status: card.status, level: isRelationshipLevel(card.level) ? card.level : undefined }),
-    }));
+    .filter(card => SHOW_PAST_USERS || !usedBefore(card))
+    .flatMap(card => {
+      const productSlug = listedToolSlug(card.product);
+      if (!productSlug) return [];
+      // A named tool's words, never its prefix or key, so a search for "named" doesn't find every tool added by name.
+      const slugWords = (productSlug === card.product.slug ? productSlug : namedToolWords(card.product.name) ?? "").replaceAll("-", " ");
+      return [{
+        productSlug, productName: card.product.name, searchText: `${card.product.name} ${slugWords}`,
+        usedBefore: usedBefore(card), levelLabel: cardStatusLabel({ status: card.status, level: isRelationshipLevel(card.level) ? card.level : undefined }),
+      }];
+    });
   // One person counts once per tool, and current use outranks past use.
   const cards = rows.reduce((kept, row) => {
     const held = kept.get(row.productSlug);

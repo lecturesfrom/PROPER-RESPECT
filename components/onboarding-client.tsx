@@ -38,15 +38,17 @@ import { prepareCollectionBrands, type BrandPreparationItem } from "@/src/client
 import { CopyProfileLink } from "./copy-profile-link";
 import { SharingPreview } from "./sharing-preview";
 import { SearchListingChoice } from "./search-listing-choice";
+import { chosenDisplayName } from "@/src/domain/display-name";
 import { previewedUser } from "@/src/domain/search-listing";
 import { StackPicker } from "./stack-builder";
 import { ShareAllSection } from "./share-all-step";
-import { CollectionWalkthrough } from "./walkthrough";
+import { CollectionWalkthrough, type LinesRequest } from "./walkthrough";
 import { MeasurementSharingChoices } from "./measurement-review";
 import { FirstResultPanel, useFirstResultSource } from "./first-result";
 import { SignedOutCollection } from "./signed-out-collection";
 import { selectFirstResultSource } from "@/src/client/first-result-intent";
 import { errorMessage } from "@/src/domain/user-error";
+import { AccountDeletion, DeleteAccountForm } from "./account-deletion";
 
 type ManualProductInput = { name: string; website?: string; description?: string; status?: "ACTIVE" | "TESTING" | "ARCHIVED"; operationId: string };
 
@@ -131,7 +133,7 @@ export function AddProductForm({ onAdd, onAdded }: { onAdd: (input: ManualProduc
   </div>;
 }
 
-function Builder({ publicOrigin }: { publicOrigin?: string }) {
+function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOrigin?: string; deletionProblem?: string; onDeleteAccount: () => void }) {
   const source = useFirstResultSource();
   const convex = useConvex();
   const { user: clerkUser } = useUser();
@@ -152,6 +154,10 @@ function Builder({ publicOrigin }: { publicOrigin?: string }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [listingReady, setListingReady] = useState(false);
+  // The share preview hands the cards it kept private for want of a line to the walk, and the walk's last screen asks
+  // the share preview to run again, so a person who saved tools without lines isn't left at "Nothing new can be shared".
+  const [linesRequest, setLinesRequest] = useState<LinesRequest | null>(null);
+  const [sharePreviewRequest, setSharePreviewRequest] = useState(0);
   const [identityOpen, setIdentityOpen] = useState(false);
   const [identityMoreOpen, setIdentityMoreOpen] = useState(false);
   const [measurementSelections, setMeasurementSelections] = useState<Record<string, Id<"rawEvidence">[]>>({});
@@ -445,7 +451,7 @@ function Builder({ publicOrigin }: { publicOrigin?: string }) {
   const identityForm = <form onSubmit={event => { event.preventDefault(); void submitProfile(new FormData(event.currentTarget)); }}
     onInvalidCapture={() => flushSync(() => setIdentityMoreOpen(true))} className="form-grid">
     <label>Handle<input key={`${handleState}:${state.user.handle}`} name="handle" defaultValue={handleState === "draft" && publicIdentityClaimed === false ? "" : state.user.handle} readOnly={handleState !== "draft"} aria-describedby="identity-handle-guidance" placeholder="your-handle" required /></label>
-    <label>Display name<input name="displayName" defaultValue={state.user.displayName ?? clerkUser?.fullName ?? ""} required pattern={"[\\s\\S]*\\S[\\s\\S]*"} title="Enter a display name with at least one non-space character." /></label>
+    <label>Display name<input name="displayName" defaultValue={chosenDisplayName(state.user.displayName ?? "") || clerkUser?.fullName || ""} required pattern={"[\\s\\S]*\\S[\\s\\S]*"} title="Enter a display name with at least one non-space character." placeholder="The name people see on your page" /></label>
     {hasAddress ? identityExtras : <Collapsible className="full identity-more" open={identityMoreOpen} onOpenChange={setIdentityMoreOpen}>
       <CollapsibleTrigger className="collection-disclosure">Add a bio and links (optional)</CollapsibleTrigger>
       <CollapsiblePanel className="form-grid" keepMounted>{identityExtras}</CollapsiblePanel>
@@ -482,7 +488,7 @@ function Builder({ publicOrigin }: { publicOrigin?: string }) {
       </nav>
       {message && <p className="message" role="status">{message}</p>}
       <StackPicker mode={{ kind: "signed-in", held: heldSlugs }} />
-      {state.privateInventoryAvailable && <CollectionWalkthrough />}
+      {state.privateInventoryAvailable && <CollectionWalkthrough linesRequest={linesRequest} onPreview={() => setSharePreviewRequest(count => count + 1)} />}
       {state.brandEnrichmentAvailable && <CollectionBrandPreparation key={state.user._id} propIds={[...new Map(state.cards.filter(card => card.product).map(card => [card.prop.productId, card.prop._id])).values()]} />}
       {state.privateInventoryAvailable ? <OwnerCollection brandEnrichmentAvailable={Boolean(state.brandEnrichmentAvailable)} /> : <p role="status">Your collection is temporarily unavailable. Existing evidence remains unchanged.</p>}
       <AddProductForm onAdd={addManualProduct} onAdded={(propId, status) => { if (status === undefined) openRelationship(propId); }} />
@@ -508,7 +514,8 @@ function Builder({ publicOrigin }: { publicOrigin?: string }) {
         <p className="onboarding-kicker">SHARING / YOUR CHOICE</p>
         <h2 id="collection-sharing-title">Choose what to share</h2>
         <p>Private saving never publishes. Select saved cards, preview the information a visitor will see, and approve that version. Existing public cards stay unchanged unless you include or remove them here.</p>
-        <ShareAllSection identityClaimed={publicIdentityClaimed} basis={shareAllBasis} profileUrl={publicProfileUrl} onSetUpIdentity={focusHandle} />
+        <ShareAllSection identityClaimed={publicIdentityClaimed} basis={shareAllBasis} profileUrl={publicProfileUrl} onSetUpIdentity={focusHandle}
+          onAddLines={state.privateInventoryAvailable ? propIds => setLinesRequest({ propIds }) : undefined} previewRequest={sharePreviewRequest} />
         <fieldset>
           <legend>Cost visibility</legend>
           <p>Apply cost choices to selected cards, then review before publishing. Unmatched older public cards stay unchanged unless you explicitly select their saved relationships.</p>
@@ -792,7 +799,7 @@ function Builder({ publicOrigin }: { publicOrigin?: string }) {
         {state.hasPublicationAtCurrentHandle === false && <p>{publicIdentityClaimed === true ? `Nothing is published at /${state.user.handle} yet.` : "Nothing is published yet."}</p>}
         {state.hasPublicationAtCurrentHandle === true && <section className="unpublish-all" aria-labelledby="unpublish-all-title">
           <h3 id="unpublish-all-title">Remove every card</h3>
-          <p>Unpublish all cards removes every product card from your public page after you preview and approve it. Your handle, display name, bio and profile links stay public. To take down the whole page,{" "}
+          <p>Unpublish all cards removes every product card from your public page after you preview and approve it. Your handle, display name, bio and profile links stay public. To take down the whole page, <a href="#collection-data">delete your account</a> or{" "}
             {/* A plain link: this component is also bundled without the Next router (tests/e2e/components.config.ts). */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/about/contact">ask through the contact page</a>.</p>
@@ -875,6 +882,7 @@ function Builder({ publicOrigin }: { publicOrigin?: string }) {
         <h2 id="collection-data-title">Download your data</h2>
         <p>A JSON file with your profile, relationships, links, relationship history, and evidence details and observations. Original files, retained original text, and connector credentials are not included; the file lists everything else it leaves out. To remove an original, open the relationship in your private collection.</p>
         <button type="button" className="secondary-action" onClick={() => void downloadMyData()} disabled={busy}>Download my data</button>
+        <DeleteAccountForm problem={deletionProblem} onConfirmed={onDeleteAccount} />
       </section>
     </main>
   );
@@ -883,11 +891,14 @@ function Builder({ publicOrigin }: { publicOrigin?: string }) {
 export function OnboardingClient({ publicOrigin }: { publicOrigin?: string }) {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const { isLoaded } = useAuth();
+  // Held here, above the sign-in check, so the last screen stays once the sign-in itself is gone.
+  const [deletion, setDeletion] = useState<{ running: boolean; problem?: string }>({ running: false });
+  if (deletion.running) return <AccountDeletion onRefused={problem => setDeletion({ running: false, problem })} />;
   // Clerk renders nothing until it knows the session; the builder shell shows meanwhile.
   if (!isLoaded) return <SignedOutCollection session="checking" />;
   return (
     <Show when="signed-in" fallback={<SignedOutCollection session="signed-out" />}>
-      {isAuthenticated ? <Builder publicOrigin={publicOrigin} /> : <main className="system-message">
+      {isAuthenticated ? <Builder publicOrigin={publicOrigin} deletionProblem={deletion.problem} onDeleteAccount={() => setDeletion({ running: true })} /> : <main className="system-message">
         <p role="status">{isLoading ? "Verifying your session…" : "Could not verify your session. Reload this page to retry."}</p>
       </main>}
     </Show>

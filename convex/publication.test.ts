@@ -293,9 +293,9 @@ test.each(["empty", "removal"] as const)("an invalid profile identity rejects an
     subscriptions: await ctx.db.query("metricSubscriptions").collect(),
   }));
   const before = await state();
-  await expect(owner.query(api.onboarding.previewPublication, { selections })).rejects.toThrow("displayName");
+  await expect(owner.query(api.onboarding.previewPublication, { selections })).rejects.toThrow("Add the display name you want on your page, then share.");
   expect(await state()).toEqual(before);
-  await expect(owner.mutation(api.onboarding.publishSelected, { expectedPublicationRevision: 0, expectedPreviewHash: "invalid-input-never-approved", selections })).rejects.toThrow("displayName");
+  await expect(owner.mutation(api.onboarding.publishSelected, { expectedPublicationRevision: 0, expectedPreviewHash: "invalid-input-never-approved", selections })).rejects.toThrow("Add the display name you want on your page, then share.");
   expect(await state()).toEqual(before);
 });
 
@@ -580,6 +580,37 @@ test("publishing a work-sample link needs the saved https link and a listed labe
   await t.run(ctx => ctx.db.patch(a, { supportingUrl: undefined }));
   await expect(owner.query(api.onboarding.previewPublication, { selections: [await selection(a, { usageLinkUrl: LOOM_LINK })] }))
     .rejects.toThrow("Save the link privately before publishing it.");
+});
+
+// Accounts made before names were asked for can hold the owner's email address, or a placeholder, as their name.
+test.each(["owner@example.com", "New linker"])("a stored name of %j is never published, and the page can still be cleared", async displayName => {
+  const { t, owner, userId, propIds: [a], selection, published } = await fixture(1);
+  await owner.mutation(api.onboarding.publishSelected, await reviewedPublication(owner, { selections: [await selection(a)] }));
+  await t.run(ctx => ctx.db.patch(userId, { displayName }));
+  await expect(owner.query(api.onboarding.previewPublication, { selections: [await selection(a)] }))
+    .rejects.toMatchObject({ name: "ConvexError", data: "Add the display name you want on your page, then share." });
+  const cleared = await owner.query(api.onboarding.previewPublication, { selections: [], removeAllCards: true });
+  await owner.mutation(api.onboarding.publishSelected, { selections: [], removeAllCards: true,
+    expectedPublicationRevision: cleared.revision, expectedPreviewHash: cleared.previewHash });
+  const page = await published();
+  expect(page.profile).toMatchObject({ displayName: page.handle, cards: [] });
+});
+
+test.each(["owner@example.com", "New linker"])("with a stored name of %j, one card can be taken down while another stays", async displayName => {
+  const { t, owner, userId, propIds: [a, b], selection, published } = await fixture(2);
+  // Taking cards down changes a page that exists; it never makes a first one.
+  await t.run(ctx => ctx.db.patch(userId, { displayName }));
+  const needsName = { name: "ConvexError", data: "Add the display name you want on your page, then share." };
+  await expect(owner.query(api.onboarding.previewPublication, { selections: [await selection(a, { publish: false })] })).rejects.toMatchObject(needsName);
+  await t.run(ctx => ctx.db.patch(userId, { displayName: "Owner" }));
+  await owner.mutation(api.onboarding.publishSelected, await reviewedPublication(owner, { selections: [await selection(a), await selection(b)] }));
+  await t.run(ctx => ctx.db.patch(userId, { displayName }));
+  await expect(owner.query(api.onboarding.previewPublication, { selections: [await selection(a, { publish: false }), await selection(b)] })).rejects.toMatchObject(needsName);
+  await expect(owner.query(api.onboarding.previewPublication, { selections: [] })).rejects.toMatchObject(needsName);
+  await owner.mutation(api.onboarding.publishSelected, await reviewedPublication(owner, { selections: [await selection(a, { publish: false })] }));
+  const { profile } = await published();
+  expect(profile.displayName).toBe(profile.handle);
+  expect(profile.cards.map(card => card.headline)).toEqual(["Relationship 2"]);
 });
 
 test.each([

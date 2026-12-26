@@ -57,7 +57,7 @@ export const trustDocuments: Readonly<Record<TrustSlug, TrustDocument>> = {
     title: "Contact Proper Respect",
     description: "Contact Keegan Moody about Proper Respect, created by lecturesfrom, for product questions, corrections and data requests.",
     eyebrow: "Contact",
-    updatedAt: "2026-09-22",
+    updatedAt: "2026-12-26",
     introduction: [
       "Created by lecturesfrom, a business in the United States. Operated by Keegan Moody.",
       "You can contact Keegan at 33@lecturesfrom.com about Proper Respect, your collection, a problem with the site, or a question about how your data is handled.",
@@ -75,7 +75,7 @@ export const trustDocuments: Readonly<Record<TrustSlug, TrustDocument>> = {
         heading: "Account and data requests",
         paragraphs: [
           "Use the same contact address for questions about access, retained evidence or deletion. Describe the request without attaching private originals or sending credentials. Do not send passwords, verification codes, session cookies or provider tokens.",
-          "The data-handling page explains the current limits of disconnecting a source and removing evidence. A complete self-service account deletion workflow is not available.",
+          "You can delete your whole account yourself: sign in, open your collection and choose Delete your account under Your data. The data-handling page explains what that removes, and the limits of disconnecting a source or removing one piece of evidence.",
         ],
         links: [{ label: "How your data is handled", href: "/about/privacy" }],
       },
@@ -85,9 +85,9 @@ export const trustDocuments: Readonly<Record<TrustSlug, TrustDocument>> = {
     title: "How your data is handled",
     description: "Current account, evidence, connection, publication and aggregate request tally behavior in Proper Respect, including retention and deletion limits.",
     eyebrow: "Privacy / Current practices",
-    updatedAt: "2026-11-15",
+    updatedAt: "2026-12-26",
     introduction: [
-      "This page describes how Proper Respect handles accounts, evidence and publication as of October 6, 2026.",
+      "This page describes how Proper Respect handles accounts, evidence and publication as of December 26, 2026.",
       "Proper Respect is created by lecturesfrom, a business in the United States, and operated by Keegan Moody. Contact 33@lecturesfrom.com with questions about your data.",
     ],
     sections: [
@@ -122,7 +122,7 @@ export const trustDocuments: Readonly<Record<TrustSlug, TrustDocument>> = {
           "Saving a collection and publishing it are separate actions. You select saved cards and details, review an exact preview, then approve publication. Visitors and browser agents can read the resulting public profile without signing in. Raw mailbox evidence and credentials are not part of that public profile.",
           publicProfileFacts.publishedAmount,
           publicProfileFacts.credit,
-          "Review your display name, biography and links as well as the cards in the preview. A display name may initially come from your sign-in identity, including an email address. Removing every public card can leave your public name, profile information and an empty collection visible; it does not delete the published identity.",
+          "Review your display name, biography and links as well as the cards in the preview. If your Google or GitHub account has a name, it starts as your display name, and you can change it before you share. Your email address is never used as your display name. Removing every public card can leave your public name, profile information and an empty collection visible; deleting your account removes the page itself.",
         ],
       },
       {
@@ -131,7 +131,7 @@ export const trustDocuments: Readonly<Record<TrustSlug, TrustDocument>> = {
           publicProfileFacts.mailboxes,
           "Disconnecting a mailbox removes its saved credentials and stops future reads through that connection. Existing private evidence, source history and relationship history are retained. Disconnecting a Gmail account also asks Google to revoke this app's access. If that request fails, the local disconnect still completes, and you can revoke the app yourself in your Google Account permissions.",
           "Activity-connector disconnection removes the local saved secret and stops that connection's updates. Existing snapshots, relationships and published cards can remain. It does not establish that a linked provider account or its grant has been removed.",
-          "Deleting an original evidence payload does not erase all information derived from it. Observations, excerpts, source identifiers, hashes, provenance, relationships and published records may remain. A complete self-service account deletion workflow and automatic evidence-expiry schedule are not implemented. Disconnecting or deleting an original does not fully erase your data.",
+          "Deleting an original evidence payload does not erase all information derived from it. Observations, excerpts, source identifiers, hashes, provenance, relationships and published records may remain. An automatic evidence-expiry schedule is not implemented. Disconnecting or deleting an original does not fully erase your data; deleting your account does.",
         ],
       },
       {
@@ -144,10 +144,11 @@ export const trustDocuments: Readonly<Record<TrustSlug, TrustDocument>> = {
         ],
       },
       {
-        heading: "How to request deletion",
+        heading: "Deleting your account",
         paragraphs: [
-          "Email 33@lecturesfrom.com from the address you sign in with. Say whether you want your whole account deleted, specific evidence removed, or your public profile taken down, and include your handle. Do not send passwords, tokens or private originals.",
-          "Deletion is handled by hand while a self-service workflow is not available. We will reply to confirm what was deleted and to name anything that remains, such as records described in the section on disconnecting and deleting above.",
+          "Sign in, open your collection and choose Delete your account under Your data. Your public page comes down at once. Your profile, collection, notes, evidence, uploaded files and connections are then cleared, and your sign-in is deleted. A connected mailbox has to be disconnected first, so that Google removes this app's access. Deletion can't be undone.",
+          "Some things stay. A page we took down after a report keeps its address and the reason, so the address can't simply be claimed again. If someone else's card gives you props, your handle stays on their card until they remove it, and that card has a link to report it. Copies that other people or search engines already made are outside our control, and our service providers can hold backups and logs for a limited time.",
+          "You can also email 33@lecturesfrom.com from the address you sign in with to have your account deleted, specific evidence removed or your public page taken down. Include your handle. Do not send passwords, tokens or private originals. We will reply to confirm what was deleted.",
         ],
         links: [{ label: "Email a deletion request", href: "mailto:33@lecturesfrom.com" }],
       },

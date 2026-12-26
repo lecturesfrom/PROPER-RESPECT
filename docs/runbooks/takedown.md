@@ -1,6 +1,6 @@
 # Taking down a reported public profile
 
-Updated: 2026-11-17. Written for R06; step 5 added for props; search added for Phase C. The owner runs these commands.
+Updated: 2026-12-26. Written for R06; step 5 added for props; search added for Phase C; deleted accounts added to step 3. The owner runs these commands.
 
 A takedown hides a published profile at its handle and at every old handle
 that redirects to it. The page then returns the same 404 as an unpublished
@@ -78,7 +78,9 @@ npx convex run --prod publicProfiles:restoreHandle '{"handle":"<handle>","dryRun
 
 Expect `"status": "restored"`. The page returns exactly as it was published,
 and the owner can publish again. `"status": "not-taken-down"` means there was
-nothing to restore.
+nothing to restore. `"status": "account-deleted"` means the owner deleted their
+account during the takedown: their page's content is gone, nothing changes, and
+the address stays hidden and unclaimable.
 
 To remove content for good instead, ask the profile's owner to unpublish or
 change it. This runbook never edits or deletes their content.
