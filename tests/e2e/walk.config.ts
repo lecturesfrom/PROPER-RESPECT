@@ -11,7 +11,7 @@ export default defineConfig({
   outputDir: "../../test-results/walk",
   fullyParallel: false,
   workers: 1,
-  timeout: 240_000, retries: 0,
+  timeout: 240_000, retries: 0, reporter: "line",
   use: { ...base.use, baseURL: SITE },
   webServer: {
     command: `npm run dev -- --hostname 127.0.0.1 --port ${new URL(SITE).port}`,

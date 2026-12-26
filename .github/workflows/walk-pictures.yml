@@ -26,9 +26,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install chromium
       - run: npx playwright test --config tests/e2e/walk.config.ts
-      - uses: actions/upload-artifact@v4
+      - name: Print the pictures (artifact storage is full)
         if: always()
-        with:
-          name: walk-pictures
-          path: walk-pictures/
-          retention-days: 1
+        run: |
+          du -sh walk-pictures
+          tar -cf - walk-pictures | base64 -w 8000 | sed 's/^/PIC:/'

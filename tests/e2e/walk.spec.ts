@@ -81,7 +81,7 @@ async function shot(page: Page, name: string, full = true) {
     words: (document.querySelector("main") as HTMLElement | null)?.innerText.split(/\s+/).length }));
   const axe = (await new AxeBuilder({ page }).analyze()).violations.map(v => `${v.id} x${v.nodes.length}: ${v.nodes[0].target}`);
   notes[name] = { ...facts, axe };
-  await page.screenshot({ path: `${OUT}/${name}.jpg`, type: "jpeg", quality: 70, fullPage: full });
+  await page.screenshot({ path: `${OUT}/${name}.jpg`, type: "jpeg", quality: 55, fullPage: full });
 }
 type P = { slug?: string; name?: string; website?: string; level: string; line?: string; goTo?: boolean; credit?: unknown };
 const status = (l: string) => ["TRIED_NOT_ADOPTED", "STOPPED", "PAUSED"].includes(l) ? "ARCHIVED" : l === "TESTING" ? "TESTING" : "ACTIVE";
@@ -154,7 +154,7 @@ async function ownerWalk(page: Page, p: string, handle: string, phone: boolean) 
   notes[`${p}-walk-start`] = await start.innerText();
   await start.click();
   await page.waitForTimeout(600);
-  await walk.screenshot({ path: `${OUT}/${p}-06-walk.jpg`, type: "jpeg", quality: 70 });
+  await walk.screenshot({ path: `${OUT}/${p}-06-walk.jpg`, type: "jpeg", quality: 55 });
   for (let i = 0; i < 6; i++) {
     const next = walk.locator("form button[type=submit]");
     if (!await next.isVisible()) break;
@@ -162,7 +162,7 @@ async function ownerWalk(page: Page, p: string, handle: string, phone: boolean) 
     await next.click();
     await page.waitForTimeout(900);
   }
-  await walk.screenshot({ path: `${OUT}/${p}-07-walk-end.jpg`, type: "jpeg", quality: 70 });
+  await walk.screenshot({ path: `${OUT}/${p}-07-walk-end.jpg`, type: "jpeg", quality: 55 });
   const identity = page.locator("#collection-profile");
   await identity.getByLabel("Handle", { exact: true }).fill(handle);
   await identity.getByRole("button", { name: "Save public identity" }).click();
@@ -170,12 +170,12 @@ async function ownerWalk(page: Page, p: string, handle: string, phone: boolean) 
   const share = page.getByRole("region", { name: "Share every confirmed tool" });
   await share.getByRole("button", { name: "Preview sharing all confirmed tools" }).click();
   await page.waitForTimeout(1500);
-  await share.screenshot({ path: `${OUT}/${p}-08-preview.jpg`, type: "jpeg", quality: 70 });
+  await share.screenshot({ path: `${OUT}/${p}-08-preview.jpg`, type: "jpeg", quality: 55 });
   await share.getByLabel(APPROVAL).check();
   await share.getByRole("button", { name: "Publish this preview" }).click();
   await page.waitForTimeout(1500);
   await shot(page, `${p}-09-published-view`, false);
-  await share.screenshot({ path: `${OUT}/${p}-09-published.jpg`, type: "jpeg", quality: 70 });
+  await share.screenshot({ path: `${OUT}/${p}-09-published.jpg`, type: "jpeg", quality: 55 });
   await page.goto(`${SITE}/${handle}`);
   await page.waitForTimeout(1500);
   await shot(page, `${p}-10-public`);
