@@ -7,6 +7,7 @@ import { productBrandEligibility, retainedProductBrand } from "./productBrands";
 import { projectPublicProfileV1, withHttpArtifacts } from "../src/domain/public-profile";
 import { handleSchema, RESERVED_HANDLES } from "../src/domain/handle";
 import { bySortName, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, NAMED_TOOL_PREFIX, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_CURSOR_MAX, TOOL_PEOPLE_PAGE } from "../src/domain/search-listing";
+import { chosenDisplayName } from "../src/domain/display-name";
 import { isHttpUrl } from "../src/domain/http-url";
 import { isRelationshipLevel, type RelationshipLevel } from "../src/domain/relationship-level";
 import { listedUses, type ProductUses } from "../src/domain/product-uses";
@@ -80,6 +81,8 @@ export async function readPublishedProfile(ctx: QueryCtx, handle: string) {
   const links = profileLinks?.filter(link => isHttpUrl(link.url));
   return {
     ...profile,
+    // A sign-in email published as a name before 26 Dec 2026 is not shown again; the handle stands in until its owner picks one.
+    displayName: chosenDisplayName(profile.displayName) || profile.handle,
     ...(avatarUrl !== undefined && isHttpUrl(avatarUrl) && avatarUrl.length <= PUBLISHED_URL_MAX ? { avatarUrl } : {}),
     ...(links !== undefined ? { profileLinks: links } : {}),
     ...(preferredLinkUrl !== undefined && links?.some(link => link.url === preferredLinkUrl) ? { preferredLinkUrl } : {}),

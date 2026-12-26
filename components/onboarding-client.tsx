@@ -38,6 +38,7 @@ import { prepareCollectionBrands, type BrandPreparationItem } from "@/src/client
 import { CopyProfileLink } from "./copy-profile-link";
 import { SharingPreview } from "./sharing-preview";
 import { SearchListingChoice } from "./search-listing-choice";
+import { chosenDisplayName } from "@/src/domain/display-name";
 import { previewedUser } from "@/src/domain/search-listing";
 import { StackPicker } from "./stack-builder";
 import { ShareAllSection } from "./share-all-step";
@@ -449,7 +450,7 @@ function Builder({ publicOrigin }: { publicOrigin?: string }) {
   const identityForm = <form onSubmit={event => { event.preventDefault(); void submitProfile(new FormData(event.currentTarget)); }}
     onInvalidCapture={() => flushSync(() => setIdentityMoreOpen(true))} className="form-grid">
     <label>Handle<input key={`${handleState}:${state.user.handle}`} name="handle" defaultValue={handleState === "draft" && publicIdentityClaimed === false ? "" : state.user.handle} readOnly={handleState !== "draft"} aria-describedby="identity-handle-guidance" placeholder="your-handle" required /></label>
-    <label>Display name<input name="displayName" defaultValue={state.user.displayName ?? clerkUser?.fullName ?? ""} required pattern={"[\\s\\S]*\\S[\\s\\S]*"} title="Enter a display name with at least one non-space character." /></label>
+    <label>Display name<input name="displayName" defaultValue={chosenDisplayName(state.user.displayName ?? "") || clerkUser?.fullName || ""} required pattern={"[\\s\\S]*\\S[\\s\\S]*"} title="Enter a display name with at least one non-space character." placeholder="The name people see on your page" /></label>
     {hasAddress ? identityExtras : <Collapsible className="full identity-more" open={identityMoreOpen} onOpenChange={setIdentityMoreOpen}>
       <CollapsibleTrigger className="collection-disclosure">Add a bio and links (optional)</CollapsibleTrigger>
       <CollapsiblePanel className="form-grid" keepMounted>{identityExtras}</CollapsiblePanel>

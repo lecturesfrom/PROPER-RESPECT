@@ -122,7 +122,7 @@ export const trustDocuments: Readonly<Record<TrustSlug, TrustDocument>> = {
           "Saving a collection and publishing it are separate actions. You select saved cards and details, review an exact preview, then approve publication. Visitors and browser agents can read the resulting public profile without signing in. Raw mailbox evidence and credentials are not part of that public profile.",
           publicProfileFacts.publishedAmount,
           publicProfileFacts.credit,
-          "Review your display name, biography and links as well as the cards in the preview. A display name may initially come from your sign-in identity, including an email address. Removing every public card can leave your public name, profile information and an empty collection visible; it does not delete the published identity.",
+          "Review your display name, biography and links as well as the cards in the preview. If your Google or GitHub account has a name, it starts as your display name, and you can change it before you share. Your email address is never used as your display name. Removing every public card can leave your public name, profile information and an empty collection visible; it does not delete the published identity.",
         ],
       },
       {

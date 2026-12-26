@@ -216,6 +216,16 @@ test("a stored avatar link over 2,048 characters never leaves the public reader"
   expect((await t.query(api.publicProfiles.getByHandleV2, { handle: "owner" }))?.avatarUrl).toBeUndefined();
 });
 
+// Pages published before names were asked for can hold the address their owner signed in with.
+test.each(["owner@example.com", "New linker"])("a page stored with %j as its name shows its handle to visitors, and storage is unchanged", async displayName => {
+  const t = convexTest(schema, modules);
+  const profile: PublicProfile = { handle: "owner", displayName, bio: "", cards: [] };
+  const id = await t.run(ctx => ctx.db.insert("publishedProfiles", { handle: "owner", revision: 1, publishedAt: "2026-10-01T00:00:00.000Z", profile }));
+  expect((await t.query(api.publicProfiles.getByHandle, { handle: "owner" }))?.displayName).toBe("owner");
+  expect((await t.query(api.publicProfiles.getByHandleV2, { handle: "owner" }))?.displayName).toBe("owner");
+  expect((await t.run(ctx => ctx.db.get(id)))?.profile.displayName).toBe(displayName);
+});
+
 test("a stored card keeps a known level, drops an unknown one, and a card without one still reads", async () => {
   const t = convexTest(schema, modules);
   const linked = e2eReferenceProfile.cards[0];

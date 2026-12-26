@@ -293,9 +293,9 @@ test.each(["empty", "removal"] as const)("an invalid profile identity rejects an
     subscriptions: await ctx.db.query("metricSubscriptions").collect(),
   }));
   const before = await state();
-  await expect(owner.query(api.onboarding.previewPublication, { selections })).rejects.toThrow("displayName");
+  await expect(owner.query(api.onboarding.previewPublication, { selections })).rejects.toThrow("Add the display name you want on your page, then share.");
   expect(await state()).toEqual(before);
-  await expect(owner.mutation(api.onboarding.publishSelected, { expectedPublicationRevision: 0, expectedPreviewHash: "invalid-input-never-approved", selections })).rejects.toThrow("displayName");
+  await expect(owner.mutation(api.onboarding.publishSelected, { expectedPublicationRevision: 0, expectedPreviewHash: "invalid-input-never-approved", selections })).rejects.toThrow("Add the display name you want on your page, then share.");
   expect(await state()).toEqual(before);
 });
 
@@ -580,6 +580,20 @@ test("publishing a work-sample link needs the saved https link and a listed labe
   await t.run(ctx => ctx.db.patch(a, { supportingUrl: undefined }));
   await expect(owner.query(api.onboarding.previewPublication, { selections: [await selection(a, { usageLinkUrl: LOOM_LINK })] }))
     .rejects.toThrow("Save the link privately before publishing it.");
+});
+
+// Accounts made before names were asked for can hold the owner's email address, or a placeholder, as their name.
+test.each(["owner@example.com", "New linker"])("a stored name of %j is never published, and the page can still be cleared", async displayName => {
+  const { t, owner, userId, propIds: [a], selection, published } = await fixture(1);
+  await owner.mutation(api.onboarding.publishSelected, await reviewedPublication(owner, { selections: [await selection(a)] }));
+  await t.run(ctx => ctx.db.patch(userId, { displayName }));
+  await expect(owner.query(api.onboarding.previewPublication, { selections: [await selection(a)] }))
+    .rejects.toMatchObject({ name: "ConvexError", data: "Add the display name you want on your page, then share." });
+  const cleared = await owner.query(api.onboarding.previewPublication, { selections: [], removeAllCards: true });
+  await owner.mutation(api.onboarding.publishSelected, { selections: [], removeAllCards: true,
+    expectedPublicationRevision: cleared.revision, expectedPreviewHash: cleared.previewHash });
+  const page = await published();
+  expect(page.profile).toMatchObject({ displayName: page.handle, cards: [] });
 });
 
 test.each([
