@@ -179,7 +179,9 @@ export default defineSchema({
     sha256: v.optional(v.string()),
     receivedAt: v.optional(v.string()),
     evidenceId: v.optional(v.id("rawEvidence")),
-  }).index("by_storage", ["storageId"]),
+  }).index("by_storage", ["storageId"])
+    // Account deletion clears one person's tickets (accountRecovery.purgeDeletedAccount).
+    .index("by_user", ["userId"]),
 
   rawEvidence: defineTable({
     evidenceSourceId: v.id("evidenceSources"),

@@ -36,6 +36,7 @@ test.beforeAll(async () => {
           export const useUser=()=>({user});
           export const useAuth=()=>({isLoaded:true,getToken:async()=>null,sessionClaims:{}});
           export const useClerk=()=>({openUserProfile:()=>{}});
+          export const useReverification=fetcher=>fetcher;
         ` : readFileSync("tests/e2e/fixtures/fresh-user-backend.js", "utf8"),
       }));
     } }],

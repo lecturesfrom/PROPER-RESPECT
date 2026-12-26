@@ -48,6 +48,7 @@ import { FirstResultPanel, useFirstResultSource } from "./first-result";
 import { SignedOutCollection } from "./signed-out-collection";
 import { selectFirstResultSource } from "@/src/client/first-result-intent";
 import { errorMessage } from "@/src/domain/user-error";
+import { AccountDeletion, DeleteAccountForm } from "./account-deletion";
 
 type ManualProductInput = { name: string; website?: string; description?: string; status?: "ACTIVE" | "TESTING" | "ARCHIVED"; operationId: string };
 
@@ -132,7 +133,7 @@ export function AddProductForm({ onAdd, onAdded }: { onAdd: (input: ManualProduc
   </div>;
 }
 
-function Builder({ publicOrigin }: { publicOrigin?: string }) {
+function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOrigin?: string; deletionProblem?: string; onDeleteAccount: () => void }) {
   const source = useFirstResultSource();
   const convex = useConvex();
   const { user: clerkUser } = useUser();
@@ -798,7 +799,7 @@ function Builder({ publicOrigin }: { publicOrigin?: string }) {
         {state.hasPublicationAtCurrentHandle === false && <p>{publicIdentityClaimed === true ? `Nothing is published at /${state.user.handle} yet.` : "Nothing is published yet."}</p>}
         {state.hasPublicationAtCurrentHandle === true && <section className="unpublish-all" aria-labelledby="unpublish-all-title">
           <h3 id="unpublish-all-title">Remove every card</h3>
-          <p>Unpublish all cards removes every product card from your public page after you preview and approve it. Your handle, display name, bio and profile links stay public. To take down the whole page,{" "}
+          <p>Unpublish all cards removes every product card from your public page after you preview and approve it. Your handle, display name, bio and profile links stay public. To take down the whole page, <a href="#collection-data">delete your account</a> or{" "}
             {/* A plain link: this component is also bundled without the Next router (tests/e2e/components.config.ts). */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/about/contact">ask through the contact page</a>.</p>
@@ -881,6 +882,7 @@ function Builder({ publicOrigin }: { publicOrigin?: string }) {
         <h2 id="collection-data-title">Download your data</h2>
         <p>A JSON file with your profile, relationships, links, relationship history, and evidence details and observations. Original files, retained original text, and connector credentials are not included; the file lists everything else it leaves out. To remove an original, open the relationship in your private collection.</p>
         <button type="button" className="secondary-action" onClick={() => void downloadMyData()} disabled={busy}>Download my data</button>
+        <DeleteAccountForm problem={deletionProblem} onConfirmed={onDeleteAccount} />
       </section>
     </main>
   );
@@ -889,11 +891,14 @@ function Builder({ publicOrigin }: { publicOrigin?: string }) {
 export function OnboardingClient({ publicOrigin }: { publicOrigin?: string }) {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const { isLoaded } = useAuth();
+  // Held here, above the sign-in check, so the last screen stays once the sign-in itself is gone.
+  const [deletion, setDeletion] = useState<{ running: boolean; problem?: string }>({ running: false });
+  if (deletion.running) return <AccountDeletion onRefused={problem => setDeletion({ running: false, problem })} />;
   // Clerk renders nothing until it knows the session; the builder shell shows meanwhile.
   if (!isLoaded) return <SignedOutCollection session="checking" />;
   return (
     <Show when="signed-in" fallback={<SignedOutCollection session="signed-out" />}>
-      {isAuthenticated ? <Builder publicOrigin={publicOrigin} /> : <main className="system-message">
+      {isAuthenticated ? <Builder publicOrigin={publicOrigin} deletionProblem={deletion.problem} onDeleteAccount={() => setDeletion({ running: true })} /> : <main className="system-message">
         <p role="status">{isLoading ? "Verifying your session…" : "Could not verify your session. Reload this page to retry."}</p>
       </main>}
     </Show>

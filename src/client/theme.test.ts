@@ -29,5 +29,7 @@ describe("theme preference boundary and prepaint parity", () => {
   it("gives Clerk concrete contrasting input and action colors", () => {
     expect(clerkAppearance("dark").variables).toMatchObject({ colorInput: "#000000", colorInputForeground: "#ffffff", colorPrimary: "#ffffff", colorPrimaryForeground: "#000000" });
     expect(clerkAppearance("light").variables).toMatchObject({ colorInput: "#ffffff", colorInputForeground: "#000000" });
+    // Deleting only the sign-in would leave a public page nobody can reach, so the account menu doesn't offer it.
+    expect(clerkAppearance("light").userProfile.elements.profileSection__danger).toEqual({ display: "none" });
   });
 });
