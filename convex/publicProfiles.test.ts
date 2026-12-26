@@ -420,6 +420,19 @@ test("two people who add the same tool by name meet on one tool page, and each p
   expect(await f.t.query(api.publicProfiles.toolPage, { slug: "manual-davinci-0123456789abcdef012345" })).toBeNull();
 });
 
+test("same-named tools with different websites keep their own people, and each page links to its own", async () => {
+  const f = await searchFixture();
+  const typed = (slug: string, domain: string) => f.t.run(ctx => ctx.db.insert("products", { slug, name: "Relay", domain, description: "" }));
+  await f.publish(f.as("synthetic-sam"), [[await f.addProp(f.sam, await typed("manual-relay-0123456789abcdef012345", "relay.app")), true]]);
+  await f.publish(f.as("synthetic-ria"), [[await f.addProp(f.ria, await typed("manual-relay-fedcba9876543210fedcba", "relayfi.com")), true]]);
+  const people = async (handle: string) => {
+    const [slug] = await f.t.query(api.publicProfiles.listedToolSlugs, { handle });
+    const page = await f.t.query(api.publicProfiles.toolPage, { slug });
+    return page?.now.people.map(person => person.handle);
+  };
+  expect([await people("synthetic-sam"), await people("synthetic-ria")]).toEqual([["synthetic-sam"], ["synthetic-ria"]]);
+});
+
 test("with more people than one list shows, an accented name still takes its place among the first, A to Z", async () => {
   const t = convexTest(schema, modules);
   const row = (displayName: string, handle: string) => searchListing({ handle, displayName, cards: [{ product: { slug: "clay", name: "Clay" }, status: "ACTIVE" }] }, undefined)!.page;

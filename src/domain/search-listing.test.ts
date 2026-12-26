@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { handleSchema } from "./handle";
 import { bySortName, listedToolSlug, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, previewedUser, SEARCH_QUERY_MAX, SEARCH_WORDS_MAX, SHOW_PAST_USERS, searchListing, searchProblem, usedBefore, type ListingProfile } from "./search-listing";
 import { RELATIONSHIP_LEVELS } from "./relationship-level";
 
@@ -101,6 +102,23 @@ describe("the search listing rule", () => {
     // Accents fold to their plain letters, and punctuation that only separates words is fine.
     expect(slug("Café Notes (Beta)")).toBe("named-cafe-notes-beta");
     expect(slug("Bob’s Tool: v2")).toBe("named-bob-s-tool-v2");
+  });
+
+  it("never joins two tools that share a name and have different websites, and joins the ones with the same website", () => {
+    const relay = (domain: string, name = "Relay") => ({ slug: "manual-relay-0123456789abcdef012345", name, domain });
+    const slugs = [relay("relay.app"), relay("relayfi.com"), relay("")].map(listedToolSlug);
+    expect(new Set(slugs).size).toBe(3);
+    expect(slugs[2]).toBe("named-relay");
+    for (const slug of slugs.slice(0, 2)) expect(slug).toMatch(/^named-relay-[0-9a-f]{8}$/);
+    expect(listedToolSlug(relay("relay.app", " RELAY "))).toBe(slugs[0]);
+    expect(listedToolSlug({ slug: "clay", name: "Clay", domain: "clay.com" })).toBe("clay");
+    // A long name is cut short only beside the key made from all of it, so two long names never meet either.
+    const long = ["A very long tool name that cannot fit one", "A very long tool name that cannot fit two"].map(name => listedToolSlug(relay("long.example", name)));
+    expect(new Set(long).size).toBe(2);
+    for (const slug of long) expect(handleSchema.safeParse(slug).success).toBe(true);
+    // The key is an address, not a word people search for.
+    const listing = searchListing(profile([card("manual-relay-0123456789abcdef012345", { product: relay("relay.app") })]), true);
+    expect(listing?.cards.map(row => [row.productSlug, row.searchText])).toEqual([[slugs[0], "Relay relay"]]);
   });
 
   it("never makes an email address searchable: an email-like name lists as the handle", () => {

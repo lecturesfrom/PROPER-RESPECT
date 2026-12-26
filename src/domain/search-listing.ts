@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { cardStatusLabel, isRelationshipLevel, levelStatus, type RelationshipStatus } from "./relationship-level";
 
 // The one place that decides who search, tool pages and the sitemap show. The owner was least sure of these
@@ -16,6 +18,8 @@ const PER_OWNER_TOOL_PREFIX = "manual-";
 export const NAMED_TOOL_PREFIX = "named-";
 /** A tool page's slug is handle-shaped, so it is at most this long. */
 const TOOL_SLUG_MAX = 39;
+/** Hex characters of a website's key in a named slug: enough that two websites meeting by chance isn't a concern. */
+const WEBSITE_KEY_LENGTH = 8;
 /**
  * Symbols that tell one tool from another ("C", "C++" and "C#"), spelled out as words so dropping them never joins two
  * tools. Spaces, hyphens and other punctuation only separate words.
@@ -59,11 +63,14 @@ export const LISTED_TOOLS_MAX = 500;
 /** The longest "continue after" mark a tool page accepts for its next page of people. */
 export const TOOL_CURSOR_MAX = 200;
 
+/** What a card says about its product that decides its tool page. The domain is empty for a tool added with no website. */
+export type ListedProduct = { slug: string; name: string; domain?: string };
+
 /** The public page as a visitor reads it, after takedowns and the read filters. Null when nothing is public at the handle. */
 export type ListingProfile = {
   handle: string;
   displayName: string;
-  cards: readonly { product: { slug: string; name: string }; status: RelationshipStatus; level?: string }[];
+  cards: readonly { product: ListedProduct; status: RelationshipStatus; level?: string }[];
 };
 
 export type SearchListing = {
@@ -81,20 +88,32 @@ const COMBINING_MARKS = /\p{M}+/gu;
  */
 const sortKey = (name: string) => name.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
 
+/** A name folded to plain lowercase words for a slug, or null when it can't be done without risking a join of two tools. */
+function namedToolWords(name: string): string | null {
+  const folded = name.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
+  if (!NAMED_SLUG_SOURCE.test(folded)) return null;
+  return folded.replace(SPOKEN_SYMBOL, symbol => ` ${SPOKEN_SYMBOLS[symbol]} `).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || null;
+}
+
 /**
  * The tool page a card is listed under: a directory product's own slug, or for a tool added by name, its name folded to
  * plain lowercase words ("DaVinci Resolve" and "davinci resolve" meet at named-davinci-resolve), with symbols that
- * name a different tool spelled out (C++ is named-c-plus-plus, never named-c). Null when the name
- * leaves no letters or digits, holds a character with no plain spelling, or is too long for a slug: dropping a
- * character or cutting the name short could join two different tools.
+ * name a different tool spelled out (C++ is named-c-plus-plus, never named-c). A tool added with a website also carries
+ * a short key made from its name and that website, so two products that share a name never share a page. Null when the
+ * name leaves no letters or digits, holds a character with no plain spelling, or is too long for a slug with no key to
+ * tell it apart: dropping a character or cutting the name short could join two different tools.
  */
-export function listedToolSlug(product: { slug: string; name: string }): string | null {
+export function listedToolSlug(product: ListedProduct): string | null {
   if (!product.slug.startsWith(PER_OWNER_TOOL_PREFIX)) return product.slug;
-  const folded = product.name.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
-  if (!NAMED_SLUG_SOURCE.test(folded)) return null;
-  const words = folded.replace(SPOKEN_SYMBOL, symbol => ` ${SPOKEN_SYMBOLS[symbol]} `).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const words = namedToolWords(product.name);
+  if (!words) return null;
+  if (product.domain) {
+    const key = bytesToHex(sha256(new TextEncoder().encode(`${words} ${product.domain}`))).slice(0, WEBSITE_KEY_LENGTH);
+    const room = TOOL_SLUG_MAX - NAMED_TOOL_PREFIX.length - WEBSITE_KEY_LENGTH - 1;
+    return `${NAMED_TOOL_PREFIX}${words.slice(0, room).replace(/-+$/, "")}-${key}`;
+  }
   const slug = `${NAMED_TOOL_PREFIX}${words}`;
-  return words && slug.length <= TOOL_SLUG_MAX ? slug : null;
+  return slug.length <= TOOL_SLUG_MAX ? slug : null;
 }
 
 /** The order people are shown in: by the stored key, character by character, exactly as the database index orders it. */
@@ -121,8 +140,8 @@ export function searchListing(profile: ListingProfile | null, listedInSearch: bo
     .flatMap(card => {
       const productSlug = listedToolSlug(card.product);
       if (!productSlug) return [];
-      // A named tool's slug words, never its prefix, so a search for "named" doesn't find every tool added by name.
-      const slugWords = (productSlug === card.product.slug ? productSlug : productSlug.slice(NAMED_TOOL_PREFIX.length)).replaceAll("-", " ");
+      // A named tool's words, never its prefix or key, so a search for "named" doesn't find every tool added by name.
+      const slugWords = (productSlug === card.product.slug ? productSlug : namedToolWords(card.product.name) ?? "").replaceAll("-", " ");
       return [{
         productSlug, productName: card.product.name, searchText: `${card.product.name} ${slugWords}`,
         usedBefore: usedBefore(card), levelLabel: cardStatusLabel({ status: card.status, level: isRelationshipLevel(card.level) ? card.level : undefined }),
