@@ -19,6 +19,10 @@ it.each(["search", "tools", "people", "explore", "app", "about"])("refuses %s, w
   expect(RESERVED_HANDLES.has(handle)).toBe(true);
 });
 
+it.each(["help", "support", "security", "official", "staff", "team", "login", "signup", "settings", "terms", "proper-respect", "ProperRespect"])("refuses %s, which would read as the site itself", handle => {
+  expect(claimableHandleSchema.safeParse(handle).error?.issues[0]?.message).toBe("This handle is reserved.");
+});
+
 it("still lets an ordinary handle through", () => {
   expect(claimableHandleSchema.parse(" Ada-L ")).toBe("ada-l");
 });
