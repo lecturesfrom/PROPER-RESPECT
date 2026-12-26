@@ -47,6 +47,7 @@ test.beforeAll(async () => {
         export const useUser=()=>({user});
         export const useAuth=()=>({isLoaded:true,getToken:async()=>"synthetic-token",sessionClaims:{}});
         export const useClerk=()=>({openUserProfile:()=>{}});
+        export const useReverification=fetcher=>fetcher;
       ` : `
         export * from "./tests/e2e/fixtures/fresh-user-backend.js";
         import {useConvex as fixtureConvex,useQuery as fixtureQuery} from "./tests/e2e/fixtures/fresh-user-backend.js";

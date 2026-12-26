@@ -13,5 +13,8 @@ export function clerkAppearance(theme: ResolvedTheme) {
     colorInputForeground: dark ? "#ffffff" : "#000000",
     borderRadius: "0.125rem",
     fontFamily: "var(--homepage-sans), Arial, sans-serif",
-  } };
+  },
+  // Clerk's own "Delete account" removes the sign-in alone and would leave the public page up with nobody able to
+  // reach it. The collection page deletes both (components/account-deletion.tsx).
+  userProfile: { elements: { profileSection__danger: { display: "none" } } } };
 }

@@ -179,7 +179,9 @@ export default defineSchema({
     sha256: v.optional(v.string()),
     receivedAt: v.optional(v.string()),
     evidenceId: v.optional(v.id("rawEvidence")),
-  }).index("by_storage", ["storageId"]),
+  }).index("by_storage", ["storageId"])
+    // Account deletion clears one person's tickets (accountRecovery.purgeDeletedAccount).
+    .index("by_user", ["userId"]),
 
   rawEvidence: defineTable({
     evidenceSourceId: v.id("evidenceSources"),
@@ -452,6 +454,9 @@ export default defineSchema({
     // and publishing is refused until an operator restores it.
     takenDownAt: v.optional(v.string()),
     takedownReason: v.optional(v.string()),
+    // The owner deleted their account during that takedown. The row then only keeps the address from being claimed
+    // again, and a restore is refused because there is no page to bring back.
+    ownerDeletedAt: v.optional(v.string()),
   }).index("by_handle", ["handle"]),
 
   // Search read model (C1). Only syncSearchListing in publicProfiles.ts writes these, from what a listed public

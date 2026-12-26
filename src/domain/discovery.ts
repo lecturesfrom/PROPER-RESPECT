@@ -3,7 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { evidenceObservationSchema } from "./evidence-claims.ts";
 import { captureProvenanceSchema } from "./capture-provenance.ts";
-import { evidenceTier, extractDomain, normalizeVendorName } from "./product-directory.ts";
+import { directoryEntry, evidenceTier, extractDomain, normalizeVendorName } from "./product-directory.ts";
 
 export { extractDomain, normalizeVendorName } from "./product-directory.ts";
 
@@ -106,12 +106,12 @@ function matchCatalogUrl(input: string, requireProductWebsite = false): CatalogE
   const path = url.pathname.replace(/\/+$/, "");
   // A verified subproduct destination is more specific than its company host.
   // Query strings, fragments, www, and a trailing slash do not change identity.
-  const byCanonicalUrl = VENDOR_CATALOG.find(entry => {
-    if (!entry.canonicalUrl) return false;
-    const canonical = new URL(entry.canonicalUrl);
-    return extractDomain(entry.canonicalUrl) === domain && canonical.pathname.replace(/\/+$/, "") === path;
-  });
-  if (byCanonicalUrl) return byCanonicalUrl;
+  const isDestination = (destination: string | undefined) => destination !== undefined
+    && extractDomain(destination) === domain && new URL(destination).pathname.replace(/\/+$/, "") === path;
+  // The home page a card links to names a product someone types in. It is never evidence of using it.
+  const byDestination = VENDOR_CATALOG.find(entry => isDestination(entry.canonicalUrl))
+    ?? (requireProductWebsite ? VENDOR_CATALOG.find(entry => isDestination(directoryEntry(entry.slug)?.website)) : undefined);
+  if (byDestination) return byDestination;
   // Manual intake needs a known product website. An arbitrary path or an
   // unlisted subdomain could describe a separate product, so keep it unresolved.
   if (requireProductWebsite && path) return null;

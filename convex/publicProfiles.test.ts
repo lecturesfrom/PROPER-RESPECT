@@ -216,6 +216,16 @@ test("a stored avatar link over 2,048 characters never leaves the public reader"
   expect((await t.query(api.publicProfiles.getByHandleV2, { handle: "owner" }))?.avatarUrl).toBeUndefined();
 });
 
+// Pages published before names were asked for can hold the address their owner signed in with.
+test.each(["owner@example.com", "New linker"])("a page stored with %j as its name shows its handle to visitors, and storage is unchanged", async displayName => {
+  const t = convexTest(schema, modules);
+  const profile: PublicProfile = { handle: "owner", displayName, bio: "", cards: [] };
+  const id = await t.run(ctx => ctx.db.insert("publishedProfiles", { handle: "owner", revision: 1, publishedAt: "2026-10-01T00:00:00.000Z", profile }));
+  expect((await t.query(api.publicProfiles.getByHandle, { handle: "owner" }))?.displayName).toBe("owner");
+  expect((await t.query(api.publicProfiles.getByHandleV2, { handle: "owner" }))?.displayName).toBe("owner");
+  expect((await t.run(ctx => ctx.db.get(id)))?.profile.displayName).toBe(displayName);
+});
+
 test("a stored card keeps a known level, drops an unknown one, and a card without one still reads", async () => {
   const t = convexTest(schema, modules);
   const linked = e2eReferenceProfile.cards[0];
@@ -389,6 +399,38 @@ test("a tool page lists people A to Z in two groups, counts people per tool, and
   expect((await f.t.query(api.publicProfiles.searchPeople, { q: "" })).people.map(person => person.handle)).toEqual(["synthetic-abe", "synthetic-ria", "synthetic-sam"]);
   expect((await f.t.query(api.publicProfiles.searchTools, { q: "" })).tools.map(tool => [tool.slug, tool.peopleNow + tool.peopleBefore])).toEqual([["clay", 3], ["github", 1]]);
   expect(await f.t.query(api.publicProfiles.sitemapListing, {})).toEqual({ handles: ["synthetic-abe", "synthetic-ria", "synthetic-sam"], tools: ["clay", "github"] });
+});
+
+test("two people who add the same tool by name meet on one tool page, and each page links to it (#244)", async () => {
+  const f = await searchFixture();
+  const typed = (slug: string, name: string) => f.t.run(ctx => ctx.db.insert("products", { slug, name, domain: "", description: "" }));
+  const samResolve = await typed("manual-davinci-0123456789abcdef012345", "DaVinci Resolve");
+  const riaResolve = await typed("manual-davinci-fedcba9876543210fedcba", "davinci resolve");
+  const riaOther = await typed("manual-ableton-0123456789abcdef012345", "Ableton Live");
+  await f.publish(f.as("synthetic-sam"), [[await f.addProp(f.sam, samResolve), true]]);
+  await f.publish(f.as("synthetic-ria"), [[await f.addProp(f.ria, riaResolve, { status: "ARCHIVED", level: "STOPPED" }), true], [await f.addProp(f.ria, riaOther), true]]);
+
+  const page = await f.t.query(api.publicProfiles.toolPage, { slug: "named-davinci-resolve" });
+  expect(page).toMatchObject({ slug: "named-davinci-resolve", name: "DaVinci Resolve", peopleNow: 1, peopleBefore: 1 });
+  expect([page?.now.people.map(person => person.handle), page?.before.people.map(person => person.handle)]).toEqual([["synthetic-sam"], ["synthetic-ria"]]);
+  expect((await f.t.query(api.publicProfiles.searchTools, { q: "resolve" })).tools.map(tool => tool.slug)).toEqual(["named-davinci-resolve"]);
+  expect((await f.t.query(api.publicProfiles.searchTools, { q: "named" })).tools).toEqual([]);
+  expect(await f.t.query(api.publicProfiles.listedToolSlugs, { handle: "synthetic-ria" })).toEqual(expect.arrayContaining(["named-davinci-resolve", "named-ableton-live"]));
+  // A per-owner identity is never a tool page of its own.
+  expect(await f.t.query(api.publicProfiles.toolPage, { slug: "manual-davinci-0123456789abcdef012345" })).toBeNull();
+});
+
+test("same-named tools with different websites keep their own people, and each page links to its own", async () => {
+  const f = await searchFixture();
+  const typed = (slug: string, domain: string) => f.t.run(ctx => ctx.db.insert("products", { slug, name: "Relay", domain, description: "" }));
+  await f.publish(f.as("synthetic-sam"), [[await f.addProp(f.sam, await typed("manual-relay-0123456789abcdef012345", "relay.app")), true]]);
+  await f.publish(f.as("synthetic-ria"), [[await f.addProp(f.ria, await typed("manual-relay-fedcba9876543210fedcba", "relayfi.com")), true]]);
+  const people = async (handle: string) => {
+    const [slug] = await f.t.query(api.publicProfiles.listedToolSlugs, { handle });
+    const page = await f.t.query(api.publicProfiles.toolPage, { slug });
+    return page?.now.people.map(person => person.handle);
+  };
+  expect([await people("synthetic-sam"), await people("synthetic-ria")]).toEqual([["synthetic-sam"], ["synthetic-ria"]]);
 });
 
 test("with more people than one list shows, an accented name still takes its place among the first, A to Z", async () => {

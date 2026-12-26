@@ -27,6 +27,7 @@ vi.mock("@clerk/nextjs", () => ({
   useUser: () => ({ user: { fullName: "Test owner", imageUrl: "" } }),
   useAuth: () => ({ isLoaded: auth.clerkLoaded, getToken: vi.fn() }),
   useClerk: () => ({ openUserProfile: vi.fn() }),
+  useReverification: (fetcher: () => unknown) => fetcher,
 }));
 
 vi.mock("convex/react", async (importOriginal) => ({

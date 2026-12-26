@@ -32,7 +32,7 @@ it("states Google's Limited Use commitment and links the policy on the privacy p
   const markdown = trustMarkdown("privacy");
   expect(markdown).toContain("Proper Respect's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.");
   expect(markdown).toContain("(https://developers.google.com/terms/api-services-user-data-policy)");
-  expect(trustDocuments.privacy.sections.map(section => section.heading)).toContain("How to request deletion");
+  expect(trustDocuments.privacy.sections.map(section => section.heading)).toContain("Deleting your account");
 });
 
 it("covers each required terms section and links contact and data handling", () => {
@@ -76,8 +76,8 @@ it.each(["HTML", "Markdown"] as const)("discloses the same aggregate tally scope
   expect(text).toMatch(/requests, not unique people or use of a listed product/);
   expect(text).toMatch(/static assets, API requests, prefetches, prerenders and client-side data fetches/);
   expect(text).toMatch(/dropped.*unavailable/);
-  expect(html("time").attr("datetime")).toBe("2026-11-15");
-  expect(markdown).toContain("Updated 2026-11-15");
+  expect(html("time").attr("datetime")).toBe("2026-12-26");
+  expect(markdown).toContain("Updated 2026-12-26");
   expect(html.text()).toContain("PostHog");
   expect(markdown).toContain("PostHog");
   expect(trustMetadata("privacy").description).toContain("aggregate request tally");
@@ -92,7 +92,7 @@ it("distinguishes isolated Searchable public visits from PostHog without promisi
   expect(markdown).toContain("Signed-in, sign-in, sign-up and onboarding routes are excluded");
   expect(markdown).toContain("does not measure referrals from AI services");
   expect(markdown).toContain("PostHog");
-  expect(trustDocuments.privacy.updatedAt).toBe("2026-11-15");
+  expect(trustDocuments.privacy.updatedAt).toBe("2026-12-26");
 });
 
 it("says on the privacy page, word for word, what a published props credit is", () => {

@@ -53,6 +53,18 @@ async function evidenceEntry(ctx: QueryCtx, userId: Id<"users">, rawEvidenceId: 
 
 // manualProducts.resolveTypedProduct gives a tool added by name this prefix and a slug that only its owner has.
 const OWNER_PRODUCT_PREFIX = "manual-";
+/** A tool added by name goes, with the brand data fetched for it, once nothing uses it. A catalog product is shared, so it stays. */
+export async function removeUnusedOwnerProduct(ctx: MutationCtx, product: Doc<"products"> | null) {
+  if (!product?.slug.startsWith(OWNER_PRODUCT_PREFIX) || await ctx.db.query("props").withIndex("by_product", q => q.eq("productId", product._id)).first()) return;
+  // Brand data fetched for its website is kept against the product, with the provider's response. It goes too, so
+  // the hourly refresh stops visiting a product that is gone. A fetch still in flight finds no job and is dropped.
+  const [jobs, snapshots] = await Promise.all([
+    ctx.db.query("productBrandJobs").withIndex("by_product", q => q.eq("productId", product._id)).collect(),
+    ctx.db.query("productBrandSnapshots").withIndex("by_product", q => q.eq("productId", product._id)).collect(),
+  ]);
+  await Promise.all([...jobs, ...snapshots].map(row => ctx.db.delete(row._id)));
+  await ctx.db.delete(product._id);
+}
 // A save or a removal names the version its screen showed; one decided on an older version is refused.
 const STALE_RELATIONSHIP = "This relationship changed. Reload its saved decisions before trying again.";
 
@@ -156,18 +168,7 @@ export const removeNeverUsed = mutation({
       ...receipts.map(row => ctx.db.patch(row._id, removedReceipt(row))),
     ]);
     await ctx.db.delete(propId);
-    // A tool added by name has a product record of its own, holding the name and website its owner typed. It goes
-    // once nothing else uses it. A catalog product is shared, so it stays.
-    if (product?.slug.startsWith(OWNER_PRODUCT_PREFIX) && !await ctx.db.query("props").withIndex("by_product", q => q.eq("productId", product._id)).first()) {
-      // Brand data fetched for its website is kept against the product, with the provider's response. It goes too, so
-      // the hourly refresh stops visiting a product that is gone. A fetch still in flight finds no job and is dropped.
-      const [jobs, snapshots] = await Promise.all([
-        ctx.db.query("productBrandJobs").withIndex("by_product", q => q.eq("productId", product._id)).collect(),
-        ctx.db.query("productBrandSnapshots").withIndex("by_product", q => q.eq("productId", product._id)).collect(),
-      ]);
-      await Promise.all([...jobs, ...snapshots].map(row => ctx.db.delete(row._id)));
-      await ctx.db.delete(product._id);
-    }
+    await removeUnusedOwnerProduct(ctx, product);
     return { removed: true };
   },
 });

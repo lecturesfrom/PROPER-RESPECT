@@ -21,6 +21,7 @@ import { resolveProduct } from "../src/domain/discovery";
 import { costSchema } from "../src/domain/cost";
 import { DEFAULT_USAGE_LINK_LABEL, usageLinkUrlSchema } from "../src/domain/usage-links";
 import { BIO_MAX, DISPLAY_NAME_MAX, LINK_LABEL_MAX, PUBLISHED_URL_MAX, trimToLength } from "../src/domain/published-text-limits";
+import { chosenDisplayName, EMAIL_AS_NAME, isEmailAddress } from "../src/domain/display-name";
 import { canonicalJson } from "../src/domain/canonical-json";
 import { sha256 } from "../src/domain/product-knowledge";
 import { resolvePublishedCardPropIds } from "./publication";
@@ -91,8 +92,9 @@ export const ensureAccount = mutation({
 
     const handle = await availablePendingHandle(ctx, identity.subject);
     const now = new Date().toISOString();
-    const displayName = [args.displayName, identity.name, identity.email]
-      .map(name => trimToLength(name ?? "", DISPLAY_NAME_MAX)).find(Boolean) ?? "New linker";
+    // Never the email address: this name goes on a public page. Left empty, the name step asks for one before sharing.
+    const displayName = [args.displayName, identity.name]
+      .map(name => trimToLength(chosenDisplayName(name ?? ""), DISPLAY_NAME_MAX)).find(Boolean) ?? "";
     return await ctx.db.insert("users", {
       authSubject: identity.subject,
       handle,
@@ -122,6 +124,7 @@ export const claimHandle = mutation({
     await consumeWriteLimit(ctx, user._id, "claimHandle");
     const displayName = args.displayName.trim(), bio = args.bio.trim();
     if (!displayName) throw userError("Enter a display name before saving your public identity.");
+    if (isEmailAddress(displayName)) throw userError(EMAIL_AS_NAME);
     if (displayName.length > DISPLAY_NAME_MAX) throw userError("Use a display name of 80 characters or fewer.");
     if (bio.length > BIO_MAX) throw userError("Use a bio of 500 characters or fewer.");
     if (await ctx.db.query("publicProfileAliases").withIndex("by_handle", q => q.eq("handle", handle)).first()) {
@@ -688,6 +691,14 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
     throw userError("Claim your public handle before sharing your stack.");
   }
   const removeAllCards = change.kind === "REMOVE_ALL";
+  const published = await ctx.db.query("publishedProfiles").withIndex("by_handle", q => q.eq("handle", user.handle)).unique();
+  // An older account can still hold its sign-in email or a placeholder as its name. Taking cards off a page never waits
+  // for a better one; the handle, which is already public, stands in. A name left blank is still asked for first,
+  // unless everything is coming down.
+  const onlyRemoves = removeAllCards || (change.kind === "SELECTED" && published !== null && user.displayName.trim() !== ""
+    && change.selections.length > 0 && change.selections.every(selection => !selection.publish));
+  const displayName = chosenDisplayName(user.displayName) || (onlyRemoves ? user.handle : "");
+  if (!displayName) throw userError("Add the display name you want on your page, then share.");
   const allProps = await ctx.db.query("props").withIndex("by_user", q => q.eq("userId", user._id)).collect();
   const propsById = new Map(allProps.map(prop => [prop._id, prop]));
   if (removeAllCards) {
@@ -698,7 +709,6 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
       throw userError("Unpublish all handles up to 1,000 public cards and daily refreshes at once. Remove cards 100 at a time in Choose what to share, then try again, or ask through the contact page.");
     }
   }
-  const published = await ctx.db.query("publishedProfiles").withIndex("by_handle", q => q.eq("handle", user.handle)).unique();
   if (removeAllCards) {
     // Remove-all only takes cards down; it must never create a first publication.
     if (!published) throw userError("There is no published page to remove cards from.");
@@ -814,7 +824,7 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
   // Profile links saved before the http(s) rule are left off the same way; the preview shows it.
   const profileLinks = user.profileLinks?.filter(link => isHttpUrl(link.url));
   const preferredLinkUrl = profileLinks?.some(link => link.url === user.preferredLinkUrl) ? user.preferredLinkUrl : undefined;
-  const profileUser = { handle: user.handle, displayName: user.displayName, bio: user.bio, avatarUrl, profileLinks, preferredLinkUrl };
+  const profileUser = { handle: user.handle, displayName, bio: user.bio, avatarUrl, profileLinks, preferredLinkUrl };
   const measurementProjection = new Map<Id<"props">, Awaited<ReturnType<typeof reviewedMeasurementsForPublication>>>();
   for (const selection of selections) if (selection.publish && selection.measurementEvidenceIds?.length) {
     measurementProjection.set(selection.propId, await reviewedMeasurementsForPublication(ctx, user._id, selection.propId, selection.measurementEvidenceIds));

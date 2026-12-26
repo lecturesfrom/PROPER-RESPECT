@@ -144,6 +144,7 @@ jobs:
       - run: npx playwright test --config playwright.usage-preview.config.ts
       - run: npx playwright test --config tests/e2e/trust-preview.config.ts
       - run: npx playwright test --config tests/e2e/searchable-analytics.config.ts
+      - run: npx playwright test --config tests/e2e/new-people.config.ts
       - name: Verify production homepage representation negotiation
         env:
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ""

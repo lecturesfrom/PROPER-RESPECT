@@ -6,7 +6,8 @@ import { publicProfileValidator } from "./validators";
 import { productBrandEligibility, retainedProductBrand } from "./productBrands";
 import { projectPublicProfileV1, withHttpArtifacts } from "../src/domain/public-profile";
 import { handleSchema, RESERVED_HANDLES } from "../src/domain/handle";
-import { bySortName, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_CURSOR_MAX, TOOL_PEOPLE_PAGE } from "../src/domain/search-listing";
+import { bySortName, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, NAMED_TOOL_PREFIX, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_CURSOR_MAX, TOOL_PEOPLE_PAGE } from "../src/domain/search-listing";
+import { chosenDisplayName } from "../src/domain/display-name";
 import { isHttpUrl } from "../src/domain/http-url";
 import { isRelationshipLevel, type RelationshipLevel } from "../src/domain/relationship-level";
 import { listedUses, type ProductUses } from "../src/domain/product-uses";
@@ -80,6 +81,8 @@ export async function readPublishedProfile(ctx: QueryCtx, handle: string) {
   const links = profileLinks?.filter(link => isHttpUrl(link.url));
   return {
     ...profile,
+    // A sign-in email published as a name before 26 Dec 2026 is not shown again; the handle stands in until its owner picks one.
+    displayName: chosenDisplayName(profile.displayName) || profile.handle,
     ...(avatarUrl !== undefined && isHttpUrl(avatarUrl) && avatarUrl.length <= PUBLISHED_URL_MAX ? { avatarUrl } : {}),
     ...(links !== undefined ? { profileLinks: links } : {}),
     ...(preferredLinkUrl !== undefined && links?.some(link => link.url === preferredLinkUrl) ? { preferredLinkUrl } : {}),
@@ -146,6 +149,7 @@ export const restoreHandle = internalMutation({
     const summary = { handle: publication.handle, revision: publication.revision, cardCount: publication.profile.cards.length };
     if (!publication.takenDownAt) return { status: "not-taken-down" as const, ...summary };
     const record = { takenDownAt: publication.takenDownAt, takedownReason: publication.takedownReason };
+    if (publication.ownerDeletedAt) return { status: "account-deleted" as const, ...summary, ...record };
     if (args.dryRun) return { status: "ready" as const, ...summary, ...record };
     await ctx.db.patch(publication._id, { takenDownAt: undefined, takedownReason: undefined });
     await syncSearchListing(ctx, publication.handle);
@@ -285,9 +289,12 @@ async function changeToolCounts(ctx: MutationCtx, change: ToolChange) {
     if (tool) await ctx.db.delete(tool._id);
     return;
   }
+  // A tool added by name is spelled by each person who adds it. Its page keeps the first spelling it was listed with,
+  // so a later "davinci resolve" never renames "DaVinci Resolve" for everyone.
+  const keepName = tool && change.productSlug.startsWith(NAMED_TOOL_PREFIX);
   const value = {
-    productSlug: change.productSlug, productName: change.productName ?? tool?.productName ?? change.productSlug,
-    searchText: change.searchText ?? tool?.searchText ?? change.productSlug, peopleNow, peopleBefore, people: peopleNow + peopleBefore,
+    productSlug: change.productSlug, productName: (keepName ? tool.productName : change.productName) ?? tool?.productName ?? change.productSlug,
+    searchText: (keepName ? tool.searchText : change.searchText) ?? tool?.searchText ?? change.productSlug, peopleNow, peopleBefore, people: peopleNow + peopleBefore,
   };
   if (!tool) await ctx.db.insert("listedTools", value);
   else if (!sameRow(tool, value)) await ctx.db.patch(tool._id, value);
