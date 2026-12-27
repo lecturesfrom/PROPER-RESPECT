@@ -39,6 +39,14 @@ const client = {
   mutation: (reference, args) => writer("mutation", reference)(args),
   action: (reference, args) => writer("action", reference)(args),
 };
+// The live connection, which a test drops and brings back with window.setConnection.
+const connectionListeners = new Set();
+let connection = { isWebSocketConnected: true, hasEverConnected: true, inflightMutations: 0, inflightActions: 0 };
+window.setConnection = change => { connection = { ...connection, ...change }; connectionListeners.forEach(listener => listener(connection)); };
+Object.assign(client, {
+  connectionState: () => connection,
+  subscribeToConnectionState: listener => { connectionListeners.add(listener); return () => connectionListeners.delete(listener); },
+});
 export const useConvex = () => client;
 export const useConvexAuth = () => ({ isLoading: false, isAuthenticated: useSyncExternalStore(subscribeToSession, signedInNow) });
 export const useMutation = reference => writer("mutation", reference);

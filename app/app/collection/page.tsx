@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ConnectionNotice } from "@/components/connection-notice";
 import { OnboardingClient } from "@/components/onboarding-client";
 import { publicSiteOrigin } from "@/src/server/public-site";
 
@@ -25,5 +26,5 @@ export default function CollectionPage() {
     );
   }
 
-  return <OnboardingClient publicOrigin={publicSiteOrigin().origin} />;
+  return <><OnboardingClient publicOrigin={publicSiteOrigin().origin} /><ConnectionNotice /></>;
 }

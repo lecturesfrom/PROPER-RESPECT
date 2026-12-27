@@ -72,6 +72,9 @@ function SavingStackPicker({ held }: { held: readonly string[] }) {
   return <StackBuilder mode={{ kind: "signed-in", held, onSave: save }} />;
 }
 
+/** Past this many tools the save button would be screens away, so it stays at the foot of the screen. */
+const LONG_LIST = 4;
+
 export function StackBuilder({ mode }: { mode: BuilderMode }) {
   const held = mode.kind === "signed-in" ? mode.held : NOTHING_HELD;
   const ids = useId();
@@ -327,7 +330,7 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
       </ul>}
     </fieldset>
 
-    <div className="action-row">
+    <div className={`action-row ${tray.items.length > LONG_LIST ? styles.save : ""}`}>
       {mode.kind === "signed-in" ? <>
         {tray.items.length > 0 && <button ref={saveButton} type="button" className="primary-action" disabled={saving} onClick={() => void saveTray(mode.onSave)}>
           {saving ? "Saving…" : saveButtonLabel(tray.items.length)}

@@ -203,6 +203,8 @@ test("after a save the next step is the walkthrough when a tool was added, and s
   // Every tool came with its line, so there is nothing to go through.
   expect(savedNextStep({ saved: 2, created: 2, confirmed: 0, unchanged: 0, withoutLine: 0 })).toEqual({ href: "#share-all", label: "Next: share your page" });
   expect(savedNextStep({ saved: 2, created: 2, confirmed: 0, unchanged: 0, withoutLine: 1 }).href).toBe("#walkthrough");
+  // Three with a line make a page, so the other forty nine don't stand between someone and theirs.
+  expect([48, 49, 50].map(withoutLine => savedNextStep({ saved: 52, created: 52, confirmed: 0, unchanged: 0, withoutLine }).href)).toEqual(["#share-all", "#share-all", "#walkthrough"]);
 });
 
 test("finishing the sentence on a tool's row writes its card's line, in the tense of its level", () => {

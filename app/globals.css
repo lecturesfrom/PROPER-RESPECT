@@ -77,6 +77,8 @@ html {
 }
 
 body {
+  /* Room for the end of the page above the line that says the connection is gone, while it shows. */
+  padding-block-end: var(--connection-notice-height, 0px);
   margin: 0;
   font-family: var(--homepage-sans, Arial), Helvetica, sans-serif;
 }
