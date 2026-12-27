@@ -604,7 +604,7 @@ export function ProductCard({
   const topLine = !brandPreview && relationshipConfirmed ? cardTopLine(card) : cardStatus;
   const ownerGoTo = !brandPreview && relationshipConfirmed && goTo;
   // What Details adds, in a visitor's words: since when, and how much where the card has numbers.
-  const backSays = card.activity || card.measurements?.length ? "How long and how much" : "How long I've used it";
+  const backSays = card.activity || card.measurements?.length ? "How long and how much" : card.startedAt ? "How long I've used it" : "More about it";
   const footerLabel = ([[brandPreview, "Brand identity"], [!relationshipConfirmed, "Needs your review"], [ownerGoTo, "Go-to"]] as const)
     .find(([applies]) => applies)?.[1] ?? backHint ?? backSays;
   const useLabels = brandPreview ? [] : productUseLabels(card.product.slug, card.uses);
@@ -828,9 +828,10 @@ export function ProductCard({
             {!brandPreview && <>
               {ownerGoTo && <p className="card-go-to">Go-to</p>}
               {!relationshipConfirmed && <p>Needs your review</p>}
-              <p className="relationship-date">
-                {!relationshipConfirmed ? "Relationship not confirmed" : card.startedAt ? `Since ${yearOf(card.startedAt)}` : "Start date not supplied"}
-              </p>
+              {/* A visitor isn't told about a date nobody gave; its owner is, because they can add one. */}
+              {(!relationshipConfirmed || card.startedAt || audience === "owner") && <p className="relationship-date">
+                {!relationshipConfirmed ? "Relationship not confirmed" : card.startedAt ? `Since ${yearOf(card.startedAt)}` : "No start date yet"}
+              </p>}
             </>}
           </div>
           {!brandPreview && (note ? <blockquote>{note}</blockquote> : missingLine && <p>{missingLine}</p>)}
