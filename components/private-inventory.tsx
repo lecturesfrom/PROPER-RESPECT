@@ -438,7 +438,7 @@ export function RetainedEvidenceIntake({ onImport }: { onImport: (packet: unknow
     finally { setImporting(false); }
   }
   return (
-    <details className={styles.intake}><summary>Bring in retained evidence</summary>
+    <details className={styles.intake}><summary>Import a proof file</summary>
       <p>Import prepared Wispr Insights, your retained explanation, or a GitHub response. Existing originals are reused; this does not connect or refresh a provider. You can also add a product without a file below.</p>
       <form onSubmit={event => { event.preventDefault(); void importFiles(new FormData(event.currentTarget)); }}><label>Prepared evidence files<input type="file" name="packets" accept=".json,application/json" multiple required /></label><button className="secondary-action" disabled={importing}>{importing ? "Retaining…" : "Retain privately"}</button></form>
       <p role="status">{notice}</p>

@@ -121,7 +121,7 @@ function SelectedRelationship({ propId, brandEnrichmentAvailable }: { propId: st
 export function CollectionIntake() {
   const importPacket = useMutation(api.retainedEvidence.importPacket);
   return <>
-    <details className={styles.intake}><summary>Review retained discoveries</summary><DiscoveryReview /></details>
+    <details className={styles.intake}><summary>Tools found in your accounts</summary><DiscoveryReview /></details>
     <RetainedEvidenceIntake onImport={packet => importPacket({ packet })} />
   </>;
 }
