@@ -42,7 +42,6 @@
 .error { color: var(--respect-red); font-weight: 700; }
 
 .share { margin-block: 1.5rem; padding-block: 1.5rem; border-block: 2px solid var(--ink); scroll-margin-top: 1rem; }
-.share > h3 { margin: 0 0 .5rem; font: 800 1.7rem var(--homepage-sans), Arial, sans-serif; }
 .share > p { max-width: 48rem; line-height: 1.5; }
 .share:focus-visible { outline: 3px solid var(--respect-red); outline-offset: 4px; }
 .addLines { display: grid; gap: .75rem; justify-items: start; margin-block: 1rem; padding: 1rem; border: 1px solid currentColor; }
