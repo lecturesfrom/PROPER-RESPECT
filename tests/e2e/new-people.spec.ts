@@ -267,6 +267,12 @@ test("someone who finishes each tool's sentence on their list goes from picking 
   await page.keyboard.press("Enter");
   await builder.getByRole("textbox", { name: "I use it to, for Clay (optional)" }).fill("Find people");
   await expect(builder.getByText("Its card says: I use Clay most weeks to find people.")).toBeVisible();
+  // With text at twice its size on the same phone, the list still fits its panel and a name still reads as a name.
+  const textSize = (size: string) => page.evaluate(value => { document.documentElement.style.fontSize = value; }, size);
+  await textSize("200%");
+  expect(await builder.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+  expect((await builder.getByText("Quillwright", { exact: true }).first().boundingBox())!.height).toBeLessThan(80);
+  await textSize("");
   await page.keyboard.press("Enter");
   await expect(builder.getByRole("textbox", { name: "I use it to, for Quillwright (optional)" })).toBeFocused();
   await page.keyboard.type("I write everything in it");
