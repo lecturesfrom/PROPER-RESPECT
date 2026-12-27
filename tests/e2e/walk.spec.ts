@@ -78,6 +78,8 @@ async function shot(page: Page, name: string, full = true) {
   await page.waitForTimeout(250);
   const facts = await page.evaluate(() => ({ screens: +(document.documentElement.scrollHeight / innerHeight).toFixed(1), overflow: document.documentElement.scrollWidth - innerWidth,
     small: [...document.querySelectorAll("a,button,input,select,summary")].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 24; }).length,
+    spill: [...document.querySelectorAll("section")].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => `${e.id || e.className} +${e.scrollWidth - e.clientWidth}`),
+    zooms: [...document.querySelectorAll("input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea")].filter(e => e.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.getAttribute("aria-label") ?? e.getAttribute("name") ?? e.id),
     words: (document.querySelector("main") as HTMLElement | null)?.innerText.split(/\s+/).length }));
   const axe = (await new AxeBuilder({ page }).analyze()).violations.map(v => `${v.id} x${v.nodes.length}: ${v.nodes[0].target}`);
   notes[name] = { ...facts, axe };
@@ -193,6 +195,7 @@ for (const [label, width, height, zoom] of [["small", 320, 568, false], ["bigtex
   await identity.getByRole("button", { name: "Save your page details" }).click();
   await page.waitForTimeout(1200);
   const share = page.getByRole("region", { name: "Share your tools" });
+  await page.locator(".collection-message").getByRole("button", { name: "Close" }).click();
   await share.getByRole("button", { name: "Preview your page" }).dblclick();
   await page.waitForTimeout(1500);
   await shot(page, `${p}-preview`);
@@ -210,7 +213,7 @@ for (const [label, width, height, zoom] of [["small", 320, 568, false], ["bigtex
   notes[`${p}-errors`] = visit.errors;
   await visit.close();
 });
-test.afterEach(() => { writeFileSync(`${OUT}/notes.json`, JSON.stringify(notes, null, 1)); });
+test.afterEach(({}, info) => { writeFileSync(`${OUT}/notes-${info.workerIndex}.json`, JSON.stringify(notes, null, 1)); });
 
 async function ownerWalk(page: Page, p: string, handle: string, phone: boolean) {
   await page.goto(COLLECTION);
