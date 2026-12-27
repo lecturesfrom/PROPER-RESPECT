@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import type { Id } from "../../convex/_generated/dataModel";
-import { InventoryRelationshipDetails, PrivateInventoryView, type InventoryData, type InventoryEvidence } from "../../components/private-inventory";
+import { changeSummary, InventoryRelationshipDetails, PrivateInventoryView, type InventoryData, type InventoryEvidence } from "../../components/private-inventory";
 import { ObservedStartDateAction } from "../../components/private-evidence-panel";
 
 const item: InventoryData["cards"][number] = {
@@ -187,4 +187,13 @@ test("a saved card with no line shows a marked suggestion; a product without lis
   const kept = load(renderToStaticMarkup(createElement(InventoryRelationshipDetails, { item: written, evidence: [], onSave: vi.fn() })));
   expect(kept('input[name="headline"]').attr("value")).toBe("Where the receipts live.");
   expect(kept.text()).not.toContain("Suggested from your answers");
+});
+
+test("a saved change reads in plain words, and mentions a go-to only when it moved", () => {
+  const daily = { status: "ACTIVE", level: "DAILY", goTo: false } as const;
+  const stopped = { status: "ARCHIVED", level: "STOPPED", goTo: false } as const;
+  expect(changeSummary({ before: { ...daily, confirmed: false }, after: daily })).toBe("Saved as Daily");
+  expect(changeSummary({ before: { ...daily, confirmed: true }, after: daily })).toBe("Edited");
+  expect(changeSummary({ before: { ...daily, goTo: true, confirmed: true }, after: stopped })).toBe("Daily to Stopped using · no longer a go-to");
+  expect(changeSummary({ before: { ...daily, confirmed: true }, after: { ...daily, goTo: true } })).toBe("Edited · made a go-to");
 });

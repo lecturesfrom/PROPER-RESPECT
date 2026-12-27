@@ -9,9 +9,9 @@ for (const width of [1280, 390]) for (const theme of ["light", "dark"]) test(`fo
   await page.getByRole("button", { name: "Open focused relationship", exact: true }).click();
   const focused = page.getByRole("region", { name: "Example Tool", exact: true });
   await expect(focused.getByRole("heading", { name: "Example Tool", exact: true })).toBeFocused();
-  const extras = focused.getByText("Work sample and supporting snapshot (optional)", { exact: true });
+  const extras = focused.getByText("Show your work (optional)", { exact: true });
   await expect(extras.locator("..")).toHaveJSProperty("open", false);
-  await focused.getByText("Inspect extracted claims and correct evidence", { exact: true }).click();
+  await focused.getByText("See what was found, and correct it", { exact: true }).click();
   await focused.getByRole("textbox", { name: "Corrected observation text", exact: true }).fill("Synthetic correction remains separate from relationship decisions.");
   await focused.getByRole("button", { name: "Correct synthetic evidence", exact: true }).click();
   await expect(focused.getByText("Synthetic evidence corrected. No relationship saved.", { exact: true })).toBeVisible();
@@ -44,21 +44,21 @@ for (const width of [1280, 390]) test(`optional form-associated context locks an
   await page.getByLabel("Prepared evidence files").setInputFiles({ name: "synthetic-layout-2026-10-06.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ fixture: "SYNTHETIC_INVENTORY_EVIDENCE" })) });
   await page.getByRole("button", { name: "Retain privately", exact: true }).click();
   await page.getByText("Review this discovery", { exact: true }).click();
-  await page.getByLabel("How it fits").selectOption("WEEKLY");
-  const extras = page.getByText("Work sample and supporting snapshot (optional)", { exact: true });
+  await page.getByLabel("How you use it").selectOption("WEEKLY");
+  const extras = page.getByText("Show your work (optional)", { exact: true });
   await extras.click();
   const link = page.getByLabel("Work sample or workflow link (optional)", { exact: true });
   const snapshot = page.getByRole("combobox", { name: "Supporting snapshot", exact: true });
   await link.fill("https://example.com/synthetic-workflow");
   await snapshot.selectOption("synthetic-raw-evidence");
-  await page.getByText("Inspect extracted claims and correct evidence", { exact: true }).click();
+  await page.getByText("See what was found, and correct it", { exact: true }).click();
   await page.getByRole("button", { name: "Hold next save response", exact: true }).click();
   await page.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
   await expect(link).toBeDisabled();
   await expect(snapshot).toBeDisabled();
   await expect(page.getByRole("textbox", { name: "Corrected observation text", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Finish held save", exact: true }).click();
-  await expect(page.getByText("Saved privately. Your public profile has not changed.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved privately. Your page shows it once you share.", { exact: true })).toBeVisible();
   await extras.click();
   await expect(link).toHaveValue("https://example.com/synthetic-workflow");
   await expect(snapshot).toHaveValue("synthetic-raw-evidence");
@@ -85,7 +85,7 @@ for (const width of [1280, 390]) test(`optional form-associated context locks an
   await link.fill("https://example.com/synthetic-workflow");
   await extras.click();
   await page.getByRole("button", { name: "Save privately", exact: true }).click();
-  await expect(page.getByText("Saved privately. Your public profile has not changed.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved privately. Your page shows it once you share.", { exact: true })).toBeVisible();
   await extras.click();
   await expect(link).toHaveValue("https://example.com/synthetic-workflow");
   await page.getByRole("button", { name: "Open synthetic sharing preview", exact: true }).click();
@@ -127,7 +127,7 @@ for (const width of [1280, 390]) test(`observed date remains an editable private
   await page.setViewportSize({ width, height: 1000 });
   await page.goto("/evidence-fixture/inventory");
   await page.getByText("Review this discovery", { exact: true }).click();
-  await page.getByText("Inspect extracted claims and correct evidence", { exact: true }).click();
+  await page.getByText("See what was found, and correct it", { exact: true }).click();
   const date = page.getByLabel("Started using (optional)", { exact: true });
   const operations = page.getByLabel("Synthetic save operations");
   await page.getByRole("button", { name: "Use this observed date as my start date", exact: true }).click();
@@ -137,13 +137,13 @@ for (const width of [1280, 390]) test(`observed date remains an editable private
   await expect(page.getByText("Private discovery", { exact: true }).first()).toBeVisible();
   await page.getByRole("region", { name: "Example Tool in your collection", exact: true }).screenshot({ path: testInfo.outputPath(`2026-10-06-observed-date-${width}.png`) });
   await date.fill("2024-05-20");
-  await page.getByLabel("How it fits").selectOption("WEEKLY");
+  await page.getByLabel("How you use it").selectOption("WEEKLY");
   await page.getByRole("button", { name: "Simulate one lost save response", exact: true }).click();
   await page.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
   await expect(page.getByText("Synthetic lost save response. Retry unchanged decisions.", { exact: true })).toBeVisible();
   await expect(date).toHaveValue("2024-05-20");
   await page.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
-  await expect(page.getByText("Saved privately. Your public profile has not changed.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved privately. Your page shows it once you share.", { exact: true })).toBeVisible();
   await expect(date).toHaveValue("2024-05-20");
   await expect(page.getByLabel("Synthetic saved start date")).toHaveText("2024-05-20");
   const attempts = (await operations.textContent())!.trim().split(/\s+/);
@@ -156,7 +156,7 @@ for (const width of [1280, 390]) test(`observed date remains an editable private
   await expect(page.getByLabel("Synthetic publication status")).toHaveText("Nothing published");
   await page.getByRole("button", { name: "Load grouped GitHub fixture", exact: true }).click();
   await page.getByText("Review this discovery", { exact: true }).click();
-  await page.getByText("Inspect extracted claims and correct evidence", { exact: true }).click();
+  await page.getByText("See what was found, and correct it", { exact: true }).click();
   await page.getByRole("button", { name: "Use this observed date as my start date", exact: true }).click();
   await page.getByLabel("Record to inspect for GitHub").selectOption("synthetic-github-2");
   await page.getByText("Review this discovery", { exact: true }).click();
@@ -167,7 +167,7 @@ for (const width of [1280, 390]) test(`observed date remains an editable private
 test("an observed-date action is locked during save and a newer saved version clears its draft", async ({ page }) => {
   await page.goto("/evidence-fixture/inventory");
   await page.getByText("Review this discovery", { exact: true }).click();
-  await page.getByText("Inspect extracted claims and correct evidence", { exact: true }).click();
+  await page.getByText("See what was found, and correct it", { exact: true }).click();
   const observed = page.getByRole("button", { name: "Use this observed date as my start date", exact: true });
   const date = page.getByLabel("Started using (optional)", { exact: true });
   await observed.click();
@@ -175,7 +175,7 @@ test("an observed-date action is locked during save and a newer saved version cl
   await expect(date).toHaveValue("2025-01-02");
   await expect(page.getByText("Observed date copied to your draft.", { exact: false })).toHaveCount(0);
   await observed.click();
-  await page.getByLabel("How it fits").selectOption("TESTING");
+  await page.getByLabel("How you use it").selectOption("TESTING");
   await page.getByRole("button", { name: "Hold next save response", exact: true }).click();
   await page.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
   await expect(observed).toBeDisabled();
@@ -190,13 +190,13 @@ for (const width of [1280, 390]) test(`private collection interaction and revers
   await page.goto("/evidence-fixture/inventory");
   await expect(page.getByText("Private discovery", { exact: true }).first()).toBeVisible();
   await page.getByText("Review this discovery", { exact: true }).click();
-  await expect(page.getByLabel("How it fits")).toHaveValue("");
-  await page.getByLabel("How it fits").selectOption("TESTING");
-  await page.getByLabel("Explanation or workflow (optional)", { exact: true }).fill("Trying this for a specific workflow.");
+  await expect(page.getByLabel("How you use it")).toHaveValue("");
+  await page.getByLabel("How you use it").selectOption("TESTING");
+  await page.getByLabel("A longer note (optional)", { exact: true }).fill("Trying this for a specific workflow.");
   await page.getByRole("button", { name: "Confirm and save privately" }).click();
   await expect(page.getByText("Manage relationship and context", { exact: true })).toBeVisible();
-  await expect(page.getByText("Saved privately. Your public profile has not changed.", { exact: true })).toBeVisible();
-  await page.getByLabel("How it fits").selectOption("WEEKLY");
+  await expect(page.getByText("Saved privately. Your page shows it once you share.", { exact: true })).toBeVisible();
+  await page.getByLabel("How you use it").selectOption("WEEKLY");
   await page.getByLabel("One of my go-to tools").check();
   await page.getByRole("button", { name: "Save privately", exact: true }).click();
   await expect(page.locator(".card-go-to").first()).toHaveText("Go-to");
@@ -210,13 +210,13 @@ for (const width of [1280, 390]) test(`private collection interaction and revers
   await page.keyboard.press("Escape");
   await expect(details).toBeFocused();
   await expect(page.locator(".product-card")).toHaveAttribute("data-side", "front");
-  await page.getByLabel("How it fits").selectOption("PAUSED");
+  await page.getByLabel("How you use it").selectOption("PAUSED");
   await page.getByRole("button", { name: "Save privately", exact: true }).click();
   await page.getByRole("button", { name: "Go-to", exact: true }).click();
   await expect(page.getByText("No products in this view yet.")).toBeVisible();
   await page.getByRole("button", { name: "Used before", exact: true }).click();
   await page.getByText("Manage relationship and context", { exact: true }).click();
-  await page.getByLabel("How it fits").selectOption("WEEKLY");
+  await page.getByLabel("How you use it").selectOption("WEEKLY");
   await page.getByRole("button", { name: "Save privately", exact: true }).click();
   await page.getByRole("button", { name: "Current", exact: true }).click();
   await expect(page.locator(".card-go-to").first()).toHaveText("Go-to");
@@ -227,7 +227,7 @@ for (const width of [1280, 390]) test(`private collection interaction and revers
 
 test("synthetic file import, invalid JSON, and removing a supporting snapshot preserve the retained source", async ({ page }) => {
   await page.goto("/evidence-fixture/inventory");
-  await expect(page.getByRole("heading", { name: "Evidence and limitations", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Where it comes from", exact: true })).toHaveCount(0);
   await page.getByText("Bring in retained evidence", { exact: true }).click();
   await page.getByLabel("Prepared evidence files").setInputFiles({ name: "invalid-synthetic-2026-09-18.json", mimeType: "application/json", buffer: Buffer.from("{not valid JSON}") });
   await page.getByRole("button", { name: "Retain privately", exact: true }).click();
@@ -236,18 +236,18 @@ test("synthetic file import, invalid JSON, and removing a supporting snapshot pr
   await page.getByRole("button", { name: "Retain privately", exact: true }).click();
   await expect(page.getByText("Retained evidence is ready for private review.", { exact: false })).toBeVisible();
   await page.getByText("Review this discovery", { exact: true }).click();
-  await page.getByLabel("How it fits").selectOption("WEEKLY");
-  await page.getByText("Work sample and supporting snapshot (optional)", { exact: true }).click();
+  await page.getByLabel("How you use it").selectOption("WEEKLY");
+  await page.getByText("Show your work (optional)", { exact: true }).click();
   await page.getByRole("combobox", { name: "Supporting snapshot", exact: true }).selectOption("synthetic-raw-evidence");
   await page.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
   await expect(page.getByText("Saved supporting snapshot", { exact: true })).toBeVisible();
   await page.getByText("Retained snapshot original", { exact: true }).click();
   await expect(page.getByText("SYNTHETIC RETAINED ORIGINAL: seven example contributions.", { exact: true })).toBeVisible();
-  await page.getByText("Work sample and supporting snapshot (optional)", { exact: true }).click();
+  await page.getByText("Show your work (optional)", { exact: true }).click();
   await page.getByRole("combobox", { name: "Supporting snapshot", exact: true }).selectOption({ label: "Remove saved supporting snapshot" });
   await page.getByRole("button", { name: "Save privately", exact: true }).click();
   await expect(page.getByText("Saved supporting snapshot", { exact: true })).toHaveCount(0);
-  await page.getByText("Work sample and supporting snapshot (optional)", { exact: true }).click();
+  await page.getByText("Show your work (optional)", { exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Supporting snapshot", exact: true })).toHaveValue("");
   await expect(page.getByText("Supporting snapshot available for review; it has not replaced your saved card.", { exact: true })).toBeVisible();
   await expect(page.getByText("SYNTHETIC RETAINED ORIGINAL: seven example contributions.", { exact: true })).toBeVisible();
@@ -256,18 +256,18 @@ test("synthetic file import, invalid JSON, and removing a supporting snapshot pr
 test("retrying a lost save response reuses the same operation identity", async ({ page }) => {
   await page.goto("/evidence-fixture/inventory");
   await page.getByText("Review this discovery", { exact: true }).click();
-  await page.getByLabel("How it fits").selectOption("TESTING");
-  await page.getByLabel("Explanation or workflow (optional)", { exact: true }).fill("Synthetic retry preserves these exact decisions.");
+  await page.getByLabel("How you use it").selectOption("TESTING");
+  await page.getByLabel("A longer note (optional)", { exact: true }).fill("Synthetic retry preserves these exact decisions.");
   await page.getByRole("button", { name: "Simulate one lost save response", exact: true }).click();
   await page.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
   await expect(page.getByText("Synthetic lost save response. Retry unchanged decisions.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Explanation or workflow (optional)", exact: true })).toHaveValue("Synthetic retry preserves these exact decisions.");
+  await expect(page.getByRole("textbox", { name: "A longer note (optional)", exact: true })).toHaveValue("Synthetic retry preserves these exact decisions.");
   await page.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
   await expect(page.getByText("Manage relationship and context", { exact: true })).toBeVisible();
   const operations = (await page.getByLabel("Synthetic save operations").textContent())!.trim().split(/\s+/);
   expect(operations).toHaveLength(2);
   expect(operations[1]).toBe(operations[0]);
-  await expect(page.getByRole("textbox", { name: "Explanation or workflow (optional)", exact: true })).toHaveValue("Synthetic retry preserves these exact decisions.");
+  await expect(page.getByRole("textbox", { name: "A longer note (optional)", exact: true })).toHaveValue("Synthetic retry preserves these exact decisions.");
 });
 
 test("owner-described product entry needs no website or telemetry and retries without inventing owner decisions", async ({ page }) => {
@@ -386,7 +386,7 @@ for (const width of [1280, 390]) for (const theme of ["light", "dark"]) test(`an
   await page.getByRole("banner").getByRole("combobox", { name: "Appearance", exact: true }).selectOption(theme);
   await page.getByRole("button", { name: "Load Clay fixture", exact: true }).click();
   await page.getByText("Review this discovery", { exact: true }).click();
-  await page.getByLabel("How it fits").selectOption("WEEKLY");
+  await page.getByLabel("How you use it").selectOption("WEEKLY");
   await expect(page.getByText("What does Clay do for you?", { exact: true })).toBeVisible();
   const crm = page.getByRole("checkbox", { name: "keep my CRM records filled in", exact: true });
   const enrich = page.getByRole("checkbox", { name: "enrich lead and account lists", exact: true });
@@ -395,7 +395,7 @@ for (const width of [1280, 390]) for (const theme of ["light", "dark"]) test(`an
   await enrich.check();
   await other.fill("score inbound leads");
   await page.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
-  await expect(page.getByText("Saved privately. Your public profile has not changed.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved privately. Your page shows it once you share.", { exact: true })).toBeVisible();
   const front = page.locator(".card-front");
   const uses = front.getByRole("list", { name: "What I use it for", exact: true });
   await expect(front.getByText("I use it to", { exact: true })).toBeVisible();
@@ -421,7 +421,7 @@ for (const width of [1280, 390]) test(`an owner credits who put them on a produc
   await page.goto("/evidence-fixture/inventory");
   await page.getByRole("button", { name: "Load Clay fixture", exact: true }).click();
   await page.getByText("Review this discovery", { exact: true }).click();
-  await page.getByLabel("How it fits").selectOption("WEEKLY");
+  await page.getByLabel("How you use it").selectOption("WEEKLY");
   const question = page.getByRole("group", { name: "Who put you on Clay? (optional)", exact: true });
   const platform = question.getByRole("combobox", { name: "Platform", exact: true });
   await expect(platform).toHaveValue("PROPER_RESPECT");
@@ -432,7 +432,7 @@ for (const width of [1280, 390]) test(`an owner credits who put them on a produc
   await expect(page.getByText("That link isn't a profile on X. Paste their X profile link or just the handle.", { exact: true })).toBeVisible();
   await question.getByLabel("Their handle", { exact: true }).fill("@jack");
   await page.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
-  await expect(page.getByText("Saved privately. Your public profile has not changed.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved privately. Your page shows it once you share.", { exact: true })).toBeVisible();
   await expect(question.getByRole("combobox", { name: "Platform", exact: true })).toHaveValue("X");
   await expect(question.getByLabel("Their handle", { exact: true })).toHaveValue("jack");
   const front = page.locator(".card-front");
@@ -459,10 +459,10 @@ for (const width of [1280, 390]) test(`a suggested line follows the uses as they
   await page.goto("/evidence-fixture/inventory");
   await page.getByRole("button", { name: "Load Clay fixture", exact: true }).click();
   await page.getByText("Review this discovery", { exact: true }).click();
-  const line = page.getByLabel("What it helps you do (optional)", { exact: true });
+  const line = page.getByLabel("The line on its card (optional)", { exact: true });
   // A discovery's status is the app's guess, so nothing is suggested until the owner picks a level.
   await expect(line).toHaveValue("");
-  await page.getByLabel("How it fits").selectOption("WEEKLY");
+  await page.getByLabel("How you use it").selectOption("WEEKLY");
   await expect(line).toHaveValue("I use Clay most weeks.");
   const hint = page.getByText("Suggested from your answers. Make it yours before you save.", { exact: false });
   await expect(hint).toBeVisible();
@@ -478,7 +478,7 @@ for (const width of [1280, 390]) test(`a suggested line follows the uses as they
   await expect(line).toHaveValue("I use Clay most weeks to enrich lead and account lists and score inbound leads.");
   await page.screenshot({ path: testInfo.outputPath(`kept-line-${width}.png`) });
   await page.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
-  await expect(page.getByText("Saved privately. Your public profile has not changed.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved privately. Your page shows it once you share.", { exact: true })).toBeVisible();
   await expect(page.locator(".card-front .card-headline")).toHaveText("I use Clay most weeks to enrich lead and account lists and score inbound leads.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -487,10 +487,10 @@ test("an untouched suggested line is not saved", async ({ page }) => {
   await page.goto("/evidence-fixture/inventory");
   await page.getByRole("button", { name: "Load Clay fixture", exact: true }).click();
   await page.getByText("Review this discovery", { exact: true }).click();
-  await page.getByLabel("How it fits").selectOption("DAILY");
-  await expect(page.getByLabel("What it helps you do (optional)", { exact: true })).toHaveValue("I use Clay on most working days.");
+  await page.getByLabel("How you use it").selectOption("DAILY");
+  await expect(page.getByLabel("The line on its card (optional)", { exact: true })).toHaveValue("I use Clay on most working days.");
   await page.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
-  await expect(page.getByText("Saved privately. Your public profile has not changed.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved privately. Your page shows it once you share.", { exact: true })).toBeVisible();
   await expect(page.locator(".card-front")).toContainText("No line yet. Add what it helps you do.");
   await expect(page.locator(".card-front")).not.toContainText("I use Clay on most working days.");
 });

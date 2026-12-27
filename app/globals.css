@@ -2122,3 +2122,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   background: var(--brand-card-button-fill, var(--brand-card-text, var(--paper)));
   color: var(--brand-card-button-text, var(--brand-card-background, var(--ink)));
 }
+
+/* One tool open in the collection: the rest of the page waits behind "Back to my collection". */
+.onboarding-shell[data-one-tool] > :not(.onboarding-intro, .collection-message, [data-collection]) { display: none; }
