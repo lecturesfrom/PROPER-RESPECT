@@ -1,4 +1,4 @@
-import { directoryDomainOwner, directoryEntry, directoryNamed, extractDomain, searchDirectory } from "@/src/domain/product-directory";
+import { directoryAddress, directoryEntry, directoryNamed, extractDomain, searchDirectory } from "@/src/domain/product-directory";
 import { normalizeWebsite, resolveTypedCatalogProduct } from "@/src/domain/typed-product";
 import type { ListPick, TrayEntry, TypedResolution } from "./stack-tray";
 import { errorMessage } from "@/src/domain/user-error";
@@ -35,9 +35,9 @@ export function resolveTypedPick(name: string, website?: string): TypedResolutio
   return entry ? { kind: "directory", entry: trayEntry(entry) } : { kind: "typed", domain };
 }
 
-/** One name from a typed or pasted list: the directory product it names, by name, alias or bare website, or the owner's own by that name. */
+/** One name from a typed or pasted list: the directory product it names, by name, alias or website, or the owner's own by that name. */
 export function resolveListedName(name: string): ListPick {
   const typed = resolveTypedPick(name);
-  const entry = typed.kind === "directory" ? typed.entry : directoryNamed(name) ?? (name.includes(".") ? directoryDomainOwner(name) : null);
+  const entry = typed.kind === "directory" ? typed.entry : directoryNamed(name) ?? directoryAddress(name);
   return entry ? { kind: "directory", entry: trayEntry(entry) } : { kind: "typed", name, domain: "" };
 }

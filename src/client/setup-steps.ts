@@ -29,7 +29,7 @@ export function setupSteps(progress: SetupProgress): SetupStep[] {
   const steps = [
     { id: "tools", title: "Add your tools", detail: progress.tools ? `${tools(progress.tools, counted)} saved` : "Search or paste a list", href: "#build-stack", done: progress.tools > 0 },
     { id: "lines", title: "Say what each one does for you", detail: progress.tools ? `${lined} of ${progress.tools} done` : "One line each",
-      href: progress.withoutLine > 0 ? "#walkthrough" : "#private-collection-title", done: progress.tools > 0 && progress.withoutLine === 0 },
+      href: progress.withoutLine > 0 || !counted ? "#walkthrough" : "#private-collection-title", done: counted && progress.tools > 0 && progress.withoutLine === 0 },
     { id: "address", title: "Pick your page address", detail: hasAddress ? "Picked" : "Your handle", href: "#collection-profile", done: hasAddress },
     { id: "share", title: "Share your page", detail: shareDetail(progress), href: "#share-all", done: published },
   ] as const;

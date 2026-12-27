@@ -8,7 +8,7 @@ import { SignInButton } from "@clerk/nextjs";
 import { makeFunctionReference } from "convex/server";
 import type { SaveSelectionResult } from "@/convex/stack";
 import {
-  addedMessage, emptyTray, directoryNote, LIST_TEXT_MAX, listedNames, nextActiveOption, pastedList, resolveTypedWhenReady, saveAttempt, saveButtonLabel, savedMessage, savedNextStep, signInToSaveLabel, TRAY_LEVELS, TYPED_NAME_MAX, trayPicks, trayReducer,
+  addedMessage, emptyTray, directoryNote, LIST_TEXT_MAX, LIST_TOO_LONG, listedNames, nextActiveOption, pasteList, resolveTypedWhenReady, saveAttempt, saveButtonLabel, savedMessage, savedNextStep, signInToSaveLabel, TRAY_LEVELS, TYPED_NAME_MAX, trayPicks, trayReducer,
   type DirectoryLoad, type SaveAttempt, type StackPick, type TrayEntry, type TypedResolution,
 } from "@/src/client/stack-tray";
 import { levelDefinition, statusFallbackLabel, type RelationshipLevel } from "@/src/domain/relationship-level";
@@ -198,10 +198,14 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
 
   // A one-line box drops the line breaks of a pasted list, which would run its names together, so they become commas.
   function onPaste(event: ClipboardEvent<HTMLInputElement>) {
-    const list = pastedList(event.clipboardData.getData("text"));
+    const { value, selectionStart, selectionEnd } = event.currentTarget;
+    const list = pasteList(value, selectionStart ?? value.length, selectionEnd ?? value.length, event.clipboardData.getData("text"));
     if (!list) return;
     event.preventDefault();
-    setQuery(current => current.trim() ? `${current.trim().replace(/,$/, "")}, ${list}`.slice(0, LIST_TEXT_MAX) : list);
+    // Cutting it to fit could cut a name in half, so a list that long is left out whole.
+    if (list.length > LIST_TEXT_MAX) return setError(LIST_TOO_LONG);
+    setError("");
+    setQuery(list);
     setOpen(true);
     setActive(-1);
   }

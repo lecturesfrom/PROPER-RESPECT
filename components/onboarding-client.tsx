@@ -44,7 +44,7 @@ import { chosenDisplayName } from "@/src/domain/display-name";
 import { previewedUser } from "@/src/domain/search-listing";
 import { StackPicker } from "./stack-builder";
 import { ShareAllSection } from "./share-all-step";
-import { CollectionWalkthrough, type LinesRequest } from "./walkthrough";
+import { useWholeCollection, Walkthrough, type LinesRequest } from "./walkthrough";
 import { MeasurementSharingChoices } from "./measurement-review";
 import { FirstResultPanel, useFirstResultSource } from "./first-result";
 import { SignedOutCollection } from "./signed-out-collection";
@@ -150,6 +150,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
   const shell = useQuery(api.onboarding.getState, { includeCards: false, includeClaims: false, includeLegacyCollections: false, includeAccountEvidence: false });
   const sharing = usePaginatedQuery(api.onboarding.sharingCards, {}, { initialNumItems: 25 });
   const state = useMemo(() => shell && sharing.status !== "LoadingFirstPage" ? { ...shell, cards: sharing.results } : undefined, [shell, sharing.results, sharing.status]);
+  const whole = useWholeCollection();
   const uploadAttempt = useRef<{ file: File; vendor: string; uploadUrl: string } | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -438,13 +439,13 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
     : state.hasPublicationAtCurrentHandle === false && publicIdentityClaimed !== null ? "draft" : "unknown";
   const publicProfilePath = `/${encodeURIComponent(state.user.handle)}`;
   const publicProfileUrl = publicOrigin ? new URL(publicProfilePath, publicOrigin).href : publicProfilePath;
-  const heldSlugs = state.cards.flatMap(card => card.product && isRelationshipConfirmed(card.prop) ? [card.product.slug] : []);
+  const heldSlugs = whole.cards.flatMap(card => card.product && isRelationshipConfirmed(card.prop) ? [card.product.slug] : []);
   const shareAllBasis = JSON.stringify({ cards: state.cards, user: previewedUser(state.user) });
   const hasAddress = handleState === "published" || publicIdentityClaimed === true;
   const firstResult = Boolean(state.privateInventoryAvailable && (source || state.cards.length === 0));
-  const saved = state.cards.filter(card => card.product && isRelationshipConfirmed(card.prop));
+  const saved = whole.cards.filter(card => card.product && isRelationshipConfirmed(card.prop));
   const progress = {
-    tools: saved.length, withoutLine: saved.filter(card => walkthroughLine(card) === "").length, counted: sharing.status === "Exhausted",
+    tools: saved.length, withoutLine: saved.filter(card => walkthroughLine(card) === "").length, counted: whole.collection === "read",
     hasAddress, published: handleState === "published", offPage: saved.filter(card => card.isPublishedAtCurrentHandle !== true).length,
   };
   const identityExtras = <>
@@ -485,7 +486,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
       <SetupSteps progress={progress} />
       {message && <div className="collection-message"><p className="message" role="status">{message}</p><button type="button" className="secondary-action" onClick={() => setMessage("")}>Close</button></div>}
       <StackPicker mode={{ kind: "signed-in", held: heldSlugs }} />
-      {state.privateInventoryAvailable && <CollectionWalkthrough linesRequest={linesRequest} onPreview={() => setSharePreviewRequest(count => count + 1)} />}
+      {state.privateInventoryAvailable && <Walkthrough {...whole} linesRequest={linesRequest} onPreview={() => setSharePreviewRequest(count => count + 1)} />}
       {state.brandEnrichmentAvailable && <CollectionBrandPreparation key={state.user._id} propIds={[...new Map(state.cards.filter(card => card.product).map(card => [card.prop.productId, card.prop._id])).values()]} />}
       {state.privateInventoryAvailable ? <OwnerCollection brandEnrichmentAvailable={Boolean(state.brandEnrichmentAvailable)} /> : <p role="status">Your collection is temporarily unavailable. Existing evidence remains unchanged.</p>}
       <AddProductForm onAdd={addManualProduct} onAdded={(propId, status) => { if (status === undefined) openRelationship(propId); }} />

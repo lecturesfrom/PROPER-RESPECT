@@ -88,8 +88,9 @@ function typedName(name: string) {
   return name.trim().replace(/\s+/g, " ");
 }
 
-/** The longest text the search box takes, so a whole list can be typed or pasted into it. */
-export const LIST_TEXT_MAX = 4_000;
+/** The longest text the search box takes: room for a full list of the longest names. */
+export const LIST_TEXT_MAX = TRAY_LIMIT * (TYPED_NAME_MAX + 2);
+export const LIST_TOO_LONG = "That list is too long to add in one go. Paste part of it, then the rest.";
 const LIST_BREAKS = /[,;\n\r\t\u2022]+/;
 /** A line of a pasted list can start with its own bullet or number: "- Figma", "3. Figma". */
 const LIST_MARKER = /^(?:[-*\u2013\u2014]\s+|\d{1,3}[.)]\s+)/;
@@ -102,10 +103,16 @@ export function listedNames(text: string): string[] {
   return names.filter((_, index) => spellings.indexOf(spellings[index]) === index);
 }
 
-/** A pasted list on one line, as the search box shows it. Undefined when the text is not a list. */
-export function pastedList(text: string): string | undefined {
+/**
+ * The search box after a list is pasted over its selected text: the list on one line, a comma between it and what stays.
+ * Undefined when the text is not a list, so the browser pastes it as it is.
+ */
+export function pasteList(current: string, start: number, end: number, text: string): string | undefined {
   const names = listedNames(text);
-  return names.length > 1 ? names.join(", ").slice(0, LIST_TEXT_MAX) : undefined;
+  // One name repeated on two lines is still a list: the box would drop the line break and run them together.
+  if (names.length === 0 || (names.length === 1 && !/[\r\n]/.test(text.trim()))) return undefined;
+  const kept = [current.slice(0, start), current.slice(end)].map(part => part.trim().replace(/^[,;\s]+|[,;\s]+$/g, ""));
+  return [kept[0], names.join(", "), kept[1]].filter(Boolean).join(", ");
 }
 
 function choiceOf(choice: TrayChoice): TrayChoice {

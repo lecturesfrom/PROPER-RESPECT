@@ -174,6 +174,26 @@ export function directoryNamed(text: string): DirectoryEntry | null {
   return DIRECTORY.named(text);
 }
 
+/**
+ * The product a web address belongs to: a bare domain is its root owner's, and an address under a product's own page is
+ * that product's (docs.google.com/spreadsheets/d/1 is Google Sheets). Any other path could be a different product, so it
+ * names none.
+ */
+export function directoryAddress(text: string): DirectoryEntry | null {
+  const domain = /^\S+\.\S+$/.test(text) ? extractDomain(text) : null;
+  if (!domain) return null;
+  const path = pagePath(text);
+  if (!path) return DIRECTORY.domainOwner(domain);
+  return DIRECTORY_ENTRIES.filter(entry => {
+    const page = pagePath(entry.website);
+    return page !== "" && extractDomain(entry.website) === domain && `${path}/`.startsWith(`${page}/`);
+  }).sort((a, b) => b.website.length - a.website.length)[0] ?? null;
+}
+
+function pagePath(address: string) {
+  return new URL(address.includes("://") ? address : `https://${address}`).pathname.replace(/\/+$/, "").toLowerCase();
+}
+
 /** The entry whose website is the bare root of this domain: github.com is GitHub, never GitHub Copilot. */
 export function directoryDomainOwner(domain: string): DirectoryEntry | null {
   return DIRECTORY.domainOwner(domain);

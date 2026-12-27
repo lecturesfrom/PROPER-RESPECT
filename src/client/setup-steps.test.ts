@@ -25,4 +25,6 @@ test("each step says where it stands in numbers the person can check", () => {
 test("the lines step opens the walk while a line is missing, and the collection once none is", () => {
   expect(setupSteps({ ...start, tools: 2, withoutLine: 1 })[1].href).toBe("#walkthrough");
   expect(setupSteps({ ...start, tools: 2 })[1].href).toBe("#private-collection-title");
+  // The first 25 have lines, but a later page could still hold one that doesn't.
+  expect(setupSteps({ ...start, tools: 25, counted: false })[1]).toMatchObject({ href: "#walkthrough", state: "now" });
 });

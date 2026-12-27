@@ -18,10 +18,19 @@ export function Fold({ title, hint, anchor, wanted = false, children }: {
     setSeen(wanted);
     if (wanted) setOpen(true);
   }
+  // The browser looks for a link's target before the part it sits in opens, finds nothing to scroll to, and stays put.
+  const landing = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open || !landing.current) return;
+    document.getElementById(landing.current)?.scrollIntoView({ block: "start" });
+    landing.current = null;
+  }, [open]);
   useEffect(() => {
     const follow = () => {
       const id = window.location.hash.slice(1);
-      if (id && (id === anchor || root.current?.contains(document.getElementById(id)))) setOpen(true);
+      if (!id || (id !== anchor && !root.current?.contains(document.getElementById(id)))) return;
+      landing.current = id;
+      setOpen(true);
     };
     follow();
     window.addEventListener("hashchange", follow);

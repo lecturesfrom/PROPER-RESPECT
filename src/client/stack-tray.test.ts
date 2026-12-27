@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addedMessage, directoryNote, emptyTray, listedNames, pastedList, TRAY_LEVELS, nextActiveOption, resolveTypedWhenReady, saveAttempt, saveButtonLabel, savedMessage, savedNextStep, TRAY_LIMIT, TYPED_NAME_MAX, trayPicks, trayReducer, type Tray, type TrayEntry } from "./stack-tray";
+import { addedMessage, directoryNote, emptyTray, listedNames, pasteList, TRAY_LEVELS, nextActiveOption, resolveTypedWhenReady, saveAttempt, saveButtonLabel, savedMessage, savedNextStep, TRAY_LIMIT, TYPED_NAME_MAX, trayPicks, trayReducer, type Tray, type TrayEntry } from "./stack-tray";
 import { resolveListedName, resolveTypedPick } from "./typed-pick";
 
 const windsurf: TrayEntry = { slug: "windsurf", name: "Windsurf", domain: "windsurf.com" };
@@ -206,8 +206,24 @@ test("a typed or pasted list is split into its names once each, and one name is 
   expect(listedNames("Notion, figma;Spotify\n- Notion\n2. Procreate\n• OBS Studio,,")).toEqual(["Notion", "figma", "Spotify", "Procreate", "OBS Studio"]);
   expect(listedNames("DaVinci Resolve")).toEqual([]);
   expect(listedNames(`Notion, ${"x".repeat(TYPED_NAME_MAX + 1)}`)).toEqual(["Notion"]);
-  expect(pastedList("Notion\r\nFigma\r\n")).toBe("Notion, Figma");
-  expect(pastedList("Notion\n")).toBeUndefined();
+});
+
+test("a pasted list replaces what is selected, keeps the rest, and one name pastes as it is", () => {
+  expect(pasteList("", 0, 0, "Notion\r\nFigma\r\n")).toBe("Notion, Figma");
+  expect(pasteList("video editor", 0, 12, "Notion\nFigma")).toBe("Notion, Figma");
+  expect(pasteList("Clay, ", 6, 6, "Notion\nFigma")).toBe("Clay, Notion, Figma");
+  expect(pasteList("Clay, old, Exa", 6, 9, "Notion\nFigma")).toBe("Clay, Notion, Figma, Exa");
+  expect(pasteList("", 0, 0, "Notion\nNotion")).toBe("Notion");
+  expect(pasteList("", 0, 0, "Notion\n")).toBeUndefined();
+});
+
+test("a listed web address is the product whose page it is under, never a neighbour on the same domain", () => {
+  const named = (text: string) => { const pick = resolveListedName(text); return pick.kind === "directory" ? pick.entry.slug : pick.name; };
+  expect(named("https://docs.google.com/spreadsheets/d/1/edit")).toBe("google-sheets");
+  expect(named("docs.google.com")).toBe("google-docs");
+  expect(named("https://www.figma.com/")).toBe("figma");
+  expect(named("docs.google.com/something-new")).toBe("docs.google.com/something-new");
+  expect(named("Node.js things.")).toBe("Node.js things.");
 });
 
 test("a listed name joins as the product it names by name, alias or website, and says how many joined as typed", () => {

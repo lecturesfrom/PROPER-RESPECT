@@ -240,6 +240,8 @@ for (const width of [1280, 390]) test(`manual source hands off and finishes afte
   await page.getByRole("link", { name: "Add your first tool", exact: true }).click();
   await expect(page).toHaveURL("http://127.0.0.1:8883/app/collection#add-product");
   const add = page.locator("#add-product");
+  // The form was folded away when the link was pressed. It opens and the page moves to it.
+  await expect(add.getByLabel("Product name", { exact: true })).toBeInViewport();
   await add.getByLabel("Product name", { exact: true }).fill("Manual fixture");
   await add.getByLabel("How do you use it?", { exact: true }).selectOption("ACTIVE");
   await add.getByRole("button", { name: "Save tool privately", exact: true }).click();
