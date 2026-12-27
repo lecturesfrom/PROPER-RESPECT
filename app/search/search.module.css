@@ -43,4 +43,3 @@
 .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: clamp(1.5rem, 4vw, 4rem); margin-top: clamp(2rem, 4vw, 3.5rem); }
 .group { min-width: 0; }
 .group h2 { font-stretch: 62%; font-weight: 900; text-transform: uppercase; font-size: clamp(1.8rem, 3.5vw, 2.6rem); line-height: .95; }
-.count { color: var(--respect-red); }
