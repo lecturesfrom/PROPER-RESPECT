@@ -13,7 +13,8 @@ export function SiteHeader() {
     <nav className="site-navigation" aria-label="Main navigation">
       <Link className="site-nav-wide" href="/#how-it-works">How it works</Link>
       <Link className="site-nav-wide" href="/#example">Example</Link>
-      <Link href="/about/origins">Origins</Link>
+      <Link className="site-nav-wide" href="/about/origins">Origins</Link>
+      <Link href="/search">Search</Link>
       <Link href="/sign-in">Sign in</Link>
       <Link className="site-start" href="/app/collection">Your collection</Link>
     </nav>
@@ -22,8 +23,8 @@ export function SiteHeader() {
 
 const footerGroups = [
   { title: "Product", links: [{ label: "How it works", href: "/#how-it-works" }, { label: "Usage examples", href: "/#example" }, { label: "Search people and tools", href: "/search" }, { label: "Your collection", href: "/app/collection" }] },
-  { title: "Company", links: [{ label: "Origins", href: "/about/origins" }, { label: "Contact", href: "/about/contact" }, { label: "Social" }] },
-  { title: "Resources", links: [{ label: "Help" }, { label: "Privacy", href: "/about/privacy" }, { label: "Terms", href: "/about/terms" }, { label: "How evidence works", href: "/about/methodology" }] },
+  { title: "Company", links: [{ label: "Origins", href: "/about/origins" }, { label: "Contact", href: "/about/contact" }] },
+  { title: "Resources", links: [{ label: "Privacy", href: "/about/privacy" }, { label: "Terms", href: "/about/terms" }, { label: "How evidence works", href: "/about/methodology" }] },
 ];
 
 export function SiteFooter() {
@@ -40,7 +41,7 @@ export function SiteFooter() {
         {footerGroups.map(group => <div className="site-footer-group" key={group.title}>
           <h2>{group.title}</h2>
           <ul>{group.links.map(item => <li key={item.label}>
-            {"href" in item && item.href ? <Link href={item.href}>{item.label}</Link> : <span className="site-footer-placeholder">{item.label}<small>Coming soon</small></span>}
+            <Link href={item.href}>{item.label}</Link>
           </li>)}</ul>
         </div>)}
       </nav>

@@ -53,6 +53,10 @@ export function searchProblem(q: string): string | null {
 
 /** The most people or tools one search shows. */
 export const SEARCH_RESULTS_MAX = 24;
+/** The most tools one person's search result names. */
+export const PERSON_TOOLS_SHOWN = 4;
+/** How many of a person's tools are read to find those: the first on their page. */
+export const PERSON_TOOLS_READ = 24;
 /** The most people one group on a tool page shows at a time. */
 export const TOOL_PEOPLE_PAGE = 48;
 /**
@@ -70,11 +74,11 @@ export type ListedProduct = { slug: string; name: string; domain?: string };
 export type ListingProfile = {
   handle: string;
   displayName: string;
-  cards: readonly { product: ListedProduct; status: RelationshipStatus; level?: string }[];
+  cards: readonly { product: ListedProduct; status: RelationshipStatus; level?: string; goTo?: boolean }[];
 };
 
 export type SearchListing = {
-  page: { handle: string; displayName: string; sortName: string; searchText: string };
+  page: { handle: string; displayName: string; sortName: string; searchText: string; tools: string[] };
   cards: { productSlug: string; productName: string; searchText: string; usedBefore: boolean; levelLabel: string }[];
 };
 
@@ -143,7 +147,7 @@ export function searchListing(profile: ListingProfile | null, listedInSearch: bo
       // A named tool's words, never its prefix or key, so a search for "named" doesn't find every tool added by name.
       const slugWords = (productSlug === card.product.slug ? productSlug : namedToolWords(card.product.name) ?? "").replaceAll("-", " ");
       return [{
-        productSlug, productName: card.product.name, searchText: `${card.product.name} ${slugWords}`,
+        productSlug, goTo: card.goTo === true, productName: card.product.name, searchText: `${card.product.name} ${slugWords}`,
         usedBefore: usedBefore(card), levelLabel: cardStatusLabel({ status: card.status, level: isRelationshipLevel(card.level) ? card.level : undefined }),
       }];
     });
@@ -151,10 +155,13 @@ export function searchListing(profile: ListingProfile | null, listedInSearch: bo
   const cards = rows.reduce((kept, row) => {
     const held = kept.get(row.productSlug);
     return held && (row.usedBefore || !held.usedBefore) ? kept : kept.set(row.productSlug, row);
-  }, new Map<string, SearchListing["cards"][number]>());
+  }, new Map<string, SearchListing["cards"][number] & { goTo: boolean }>());
+  const listed = [...cards.values()];
   return {
-    page: { handle, displayName, sortName: `${sortKey(displayName)} ${handle}`, searchText: `${handle} ${handle.replaceAll("-", " ")} ${displayName}` },
-    cards: [...cards.values()].slice(0, LISTED_TOOLS_MAX),
+    page: { handle, displayName, sortName: `${sortKey(displayName)} ${handle}`, searchText: `${handle} ${handle.replaceAll("-", " ")} ${displayName}`,
+      // As the page itself orders them: a go-to first, then the page's order, what is used now before the rest.
+      tools: personTools([...listed.filter(card => card.goTo), ...listed.filter(card => !card.goTo)]) },
+    cards: listed.slice(0, LISTED_TOOLS_MAX).map(({ productSlug, productName, searchText, usedBefore, levelLabel }) => ({ productSlug, productName, searchText, usedBefore, levelLabel })),
   };
 }
 
@@ -167,4 +174,9 @@ export function previewedUser<User extends { listedInSearch?: boolean }>(user: U
   const shown: Omit<User, "listedInSearch"> & { listedInSearch?: boolean } = { ...user };
   delete shown.listedInSearch;
   return shown;
+}
+
+/** The few tools a person's search result names: what they use now before what they used before, in their page's order. */
+export function personTools(cards: readonly { productName: string; usedBefore: boolean }[]): string[] {
+  return [...cards.filter(card => !card.usedBefore), ...cards.filter(card => card.usedBefore)].slice(0, PERSON_TOOLS_SHOWN).map(card => card.productName);
 }

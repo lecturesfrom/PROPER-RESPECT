@@ -16,13 +16,13 @@ const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.s
   await page.goto("/search");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search people and tools");
   await expect(page.getByRole("tab", { name: "People" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText(["Keegan Moody@lecturesfrom", "Synthetic Ria@synthetic-ria", "Synthetic Sam@synthetic-sam"]);
+  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText(["Keegan Moody@lecturesfromGitHub, Wispr Flow", "Synthetic Ria@synthetic-riaClay", "Synthetic Sam@synthetic-samClay, GitHub"]);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
   await page.getByRole("searchbox", { name: "Name, handle or tool" }).fill("sam");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(atPath("/search?q=sam"));
-  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText(["Synthetic Sam@synthetic-sam"]);
+  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText(["Synthetic Sam@synthetic-samClay, GitHub"]);
 
   await page.getByRole("searchbox", { name: "Name, handle or tool" }).fill("clay");
   await page.keyboard.press("Enter");
@@ -31,7 +31,7 @@ const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.s
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Tools" })).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(atPath("/search?q=clay&tab=tools"));
-  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText(["Clay1 person uses it now · 1 person used it before"]);
+  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText([/^Clay1 person uses it now · 1 person used it before$/]);
   expect(await fitsWidth(page)).toBe(true);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 }));

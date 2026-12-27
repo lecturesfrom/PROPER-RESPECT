@@ -7,6 +7,8 @@ import { getServerEnv } from "@/src/env";
 import { e2eSearchProfiles } from "./e2e-search-profiles";
 
 export type SearchPerson = { handle: string; displayName: string };
+/** A person with the first few tools on their page, so a list of people says what they run. */
+export type SearchPersonRow = SearchPerson & { tools: string[] };
 export type SearchTool = { slug: string; name: string; peopleNow: number; peopleBefore: number };
 export type ToolPerson = SearchPerson & { levelLabel: string };
 export type ToolGroup = { people: ToolPerson[]; nextAfter: string | null };
@@ -15,10 +17,12 @@ export type ToolPageData = SearchTool & { now: ToolGroup; before: ToolGroup };
 // Every handle and slug here becomes a link path, so a row whose handle or slug isn't one is dropped.
 const linkName = z.string().refine(value => handleSchema.safeParse(value).data === value);
 const personSchema = z.object({ handle: linkName, displayName: z.string().min(1) });
+// An older backend sends no tools, and the row then shows the name alone.
+const personRowSchema = personSchema.extend({ tools: z.array(z.string().min(1)).catch([]) });
 const toolSchema = z.object({ slug: linkName, name: z.string().min(1), peopleNow: z.number().int().nonnegative(), peopleBefore: z.number().int().nonnegative() });
 const toolPersonSchema = personSchema.extend({ levelLabel: z.string().min(1) });
 
-function kept<T>(schema: z.ZodType<T>, rows: readonly unknown[]): T[] {
+function kept<T>(schema: z.ZodType<T, unknown>, rows: readonly unknown[]): T[] {
   return rows.flatMap(row => {
     const parsed = schema.safeParse(row);
     return parsed.success ? [parsed.data] : [];
@@ -62,15 +66,14 @@ function fixtureTools(): (SearchTool & { searchText: string })[] {
 const summary = ({ slug, name, peopleNow, peopleBefore }: SearchTool): SearchTool => ({ slug, name, peopleNow, peopleBefore });
 
 /** People with a listed page, A to Z. An empty search shows the first people A to Z. */
-export async function searchPeople(q: string): Promise<{ people: SearchPerson[]; more: boolean }> {
+export async function searchPeople(q: string): Promise<{ people: SearchPersonRow[]; more: boolean }> {
   const term = q.trim();
   if (fixtureMode()) {
-    const found = fixtureListings().map(listing => listing.page).filter(page => !term || matches(page.searchText, term))
-      .sort(bySortName);
-    return { people: found.slice(0, SEARCH_RESULTS_MAX).map(({ handle, displayName }) => ({ handle, displayName })), more: found.length > SEARCH_RESULTS_MAX };
+    const found = fixtureListings().filter(({ page }) => !term || matches(page.searchText, term)).sort((a, b) => bySortName(a.page, b.page));
+    return { people: found.slice(0, SEARCH_RESULTS_MAX).map(({ page }) => ({ handle: page.handle, displayName: page.displayName, tools: page.tools })), more: found.length > SEARCH_RESULTS_MAX };
   }
   const result = await fetchQuery(api.publicProfiles.searchPeople, { q: term }, convexUrl());
-  return { people: kept(personSchema, result.people), more: result.more };
+  return { people: kept(personRowSchema, result.people), more: result.more };
 }
 
 /** Tools on listed pages: A to Z for a search, or by how many people list them when the search is empty. */

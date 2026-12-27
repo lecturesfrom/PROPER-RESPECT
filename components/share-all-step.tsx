@@ -5,7 +5,7 @@ import { useConvex, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { PublicProfile } from "@/src/domain/public-profile";
 import { isHttpUrl } from "@/src/domain/http-url";
-import { canApproveShare, initialShareState, previewSummary, shareFlow, skipReasonText, type ShareAllPreview, type ShareEvent, type ShareState } from "@/src/client/share-all-flow";
+import { canApproveShare, initialShareState, previewSummary, publishedSummary, shareFlow, skippedByReason, skipReasonText, type ShareAllPreview, type ShareEvent, type ShareState } from "@/src/client/share-all-flow";
 import { SharingPreview } from "./sharing-preview";
 import { PageLive } from "./page-live";
 import { SearchListingChoice } from "./search-listing-choice";
@@ -26,7 +26,7 @@ export function ShareAllSection({ identityClaimed, basis, profileUrl, onSetUpIde
     searchListing={<SearchListingChoice onReady={setListingReady} />} searchListingReady={listingReady}
     onPreview={async () => {
       const result = await convex.query(api.onboarding.previewPublication, { selections: [], shareAllConfirmed: true });
-      return { ...result, sharedCount: result.sharedCount ?? 0, remainingCount: result.remainingCount ?? 0, skipped: result.skipped ?? [] };
+      return { ...result, sharedCount: result.sharedCount ?? 0, remainingCount: result.remainingCount ?? 0, skipped: result.skipped ?? [], updatedCount: result.updatedCount ?? 0, detailsChanged: result.detailsChanged ?? false };
     }}
     onPublish={async preview => {
       await publishSelected({ selections: [], shareAllConfirmed: true, expectedPublicationRevision: preview.revision, expectedPreviewHash: preview.previewHash });
@@ -40,9 +40,7 @@ function failure(reason: unknown, fallback: string): ShareEvent<PublicProfile> {
 
 function statusText(state: ShareState<PublicProfile>) {
   if (state.step === "previewed") return `Preview ready. ${previewSummary(state.preview)}`;
-  if (state.step !== "published") return "";
-  const shared = `Shared ${state.sharedCount} tool${state.sharedCount === 1 ? "" : "s"}. Your public page is live.`;
-  return state.remainingCount ? `${shared} ${state.remainingCount} more remain; preview again to share them.` : shared;
+  return state.step === "published" ? publishedSummary(state) : "";
 }
 
 export function ShareAllStep({ identityClaimed, basis, profileUrl, onSetUpIdentity, onPreview, onPublish, searchListing, searchListingReady, onAddLines, previewRequest }: {
@@ -114,7 +112,7 @@ export function ShareAllStep({ identityClaimed, basis, profileUrl, onSetUpIdenti
       </div>}
       {shown.preview.skipped.length > 0 && <div className={styles.skipped}>
         <h4>Staying private</h4>
-        <ul>{shown.preview.skipped.map(card => <li key={card.propId}><strong>{card.productName}</strong> stays private: {skipReasonText(card.reason)}</li>)}</ul>
+        <ul>{skippedByReason(shown.preview.skipped).map(({ reason, names }) => <li key={reason}><strong>{names.join(", ")}</strong> {names.length === 1 ? "stays" : "stay"} private: {skipReasonText(reason, names.length)}</li>)}</ul>
       </div>}
       {canApproveShare(shown.preview) && <SharingPreview key={shown.preview.previewHash} profile={shown.preview.profile} refreshAccounts={[...shown.preview.refreshAccounts ?? []]}
         current={shown.basis === basis} busy={state.step === "publishing"} searchListing={searchListing} searchListingReady={searchListingReady} onPublish={() => void publish(shown.preview)} />}

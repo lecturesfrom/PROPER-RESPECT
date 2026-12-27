@@ -23,6 +23,7 @@ import { DEFAULT_USAGE_LINK_LABEL, usageLinkUrlSchema } from "../src/domain/usag
 import { BIO_MAX, DISPLAY_NAME_MAX, LINK_LABEL_MAX, PUBLISHED_URL_MAX, trimToLength } from "../src/domain/published-text-limits";
 import { chosenDisplayName, EMAIL_AS_NAME, isEmailAddress } from "../src/domain/display-name";
 import { canonicalJson } from "../src/domain/canonical-json";
+import { ownerLine } from "../src/domain/system-lines";
 import { sha256 } from "../src/domain/product-knowledge";
 import { resolvePublishedCardPropIds } from "./publication";
 import { shareAllSelections } from "../src/domain/share-all";
@@ -838,8 +839,10 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
     creditedHandles.set(handle, found);
     return found;
   };
-  const credits = new Map(await Promise.all(selections.filter(selection => selection.publish).map(async selection => {
-    const prop = propsById.get(selection.propId)!;
+  // The simple share step also brings a card already on the page up to date with its owner's saved words.
+  const mayUpdate = shareAll ? preserved.flatMap(({ propId }) => propId ? [propId] : []) : [];
+  const credits = new Map(await Promise.all([...selections.filter(selection => selection.publish).map(selection => selection.propId), ...mayUpdate].map(async propId => {
+    const prop = propsById.get(propId)!;
     return [prop._id, await publishedCredit(prop.credit, productById.get(prop.productId)?.name ?? "this product", publishedHandle)] as const;
   })));
   const replacements = selections.filter(selection => selection.publish).flatMap(selection => {
@@ -862,6 +865,16 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
     }] }).cards;
     return cards.map(card => ({ card, propId: prop._id }));
   });
+  let updatedCount = 0;
+  if (shareAll) for (const entry of preserved) {
+    const prop = entry.propId ? propsById.get(entry.propId) : undefined;
+    const product = prop && productById.get(prop.productId);
+    if (!prop || !product || product.slug !== entry.card.product.slug) continue;
+    const updated = withSavedWords(entry.card, profileUser, prop, product.name, credits.get(prop._id));
+    if (!updated) continue;
+    entry.card = updated;
+    updatedCount += 1;
+  }
   // Omitted cards retain their exact approved stored projection.
   const cardsWithIdentity = [...preserved, ...replacements];
   const checked = publicProfileSchema.parse({ ...profileUser, cards: cardsWithIdentity.map(entry => entry.card) });
@@ -892,8 +905,32 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
   // The flag is part of what the owner approved, so a remove-all or share-all preview can't approve another publish.
   const previewHash = await sha256(canonicalJson({ profile: displayProfile, revision, selections, refreshAccounts, userId: user._id, measurementApprovals: [...measurementProjection].map(([propId, projection]) => [propId, projection?.approvalDigest]),
     ...(removeAllCards ? { removeAllCards: true } : {}),
-    ...(shareAll ? { shareAllConfirmed: true, remainingCount: shareAll.remainingCount, skipped: shareAll.skipped } : {}) }));
-  return { profile, displayProfile, previewHash, revision, published, propsById, productById, refreshAccounts, cardPropIds, selections, shareAll };
+    ...(shareAll ? { shareAllConfirmed: true, updatedCount, remainingCount: shareAll.remainingCount, skipped: shareAll.skipped } : {}) }));
+  // A new name, bio or link is a change to approve too, even when every card stays as it is.
+  const detailsOf = (page: Doc<"publishedProfiles">["profile"]) => canonicalJson({ ...page, cards: [] });
+  const detailsChanged = published !== null && detailsOf(profile) !== detailsOf(published.profile);
+  return { profile, displayProfile, previewHash, revision, published, propsById, productById, refreshAccounts, cardPropIds, selections, shareAll, updatedCount, detailsChanged };
+}
+
+type PublishedCard = Doc<"publishedProfiles">["profile"]["cards"][number];
+
+/**
+ * A published card with its owner's saved words: how they use the tool, their line and note, what for, since when and
+ * who put them on it. Its link, numbers, cost and work sample stay exactly as approved, since each is its own choice.
+ * Undefined when nothing changed, or when the owner's line is gone and the card would have nothing to say.
+ */
+function withSavedWords(card: PublishedCard, user: Parameters<typeof projectPublicProfile>[0]["user"], prop: Doc<"props">, productName: string, credit: PropsCredit | undefined): PublishedCard | undefined {
+  if (ownerLine(prop.headline, productName) === "" && ownerLine(prop.note, productName) === "") return undefined;
+  const [{ status, level, goTo, headline, uses, note, startedAt, credit: shownCredit }] = projectPublicProfile({ user, props: [{
+    visibility: "PUBLIC", status: prop.status, level: prop.level, goTo: prop.goTo, headline: prop.headline, uses: prop.uses, credit, note: prop.note,
+    startedAt: prop.startedAt, product: card.product, links: [],
+  }] }).cards;
+  const words = { level, goTo, uses, startedAt, credit: shownCredit };
+  // A word taken back leaves its field out, as it is on a card that never had it.
+  const updated = Object.fromEntries(Object.entries({ ...card, status, headline, note, ...words }).filter(([, value]) => value !== undefined)) as PublishedCard;
+  // "Not a go-to" can be stored either way, and is no change.
+  const comparable = (value: PublishedCard) => canonicalJson({ ...value, goTo: value.goTo ?? false });
+  return comparable(updated) === comparable(card) ? undefined : updated;
 }
 
 // The owner chose this credit, so one that no longer fits its platform's rule stops the publish rather than vanishing.
@@ -938,7 +975,7 @@ export const previewPublication = query({
     const change = parsePublicationChange(args);
     const preview = await preparePublication(ctx, await requireUser(ctx), change);
     const shareAll = preview.shareAll && { sharedCount: preview.shareAll.selections.length,
-      remainingCount: preview.shareAll.remainingCount, skipped: preview.shareAll.skipped };
+      remainingCount: preview.shareAll.remainingCount, skipped: preview.shareAll.skipped, updatedCount: preview.updatedCount, detailsChanged: preview.detailsChanged };
     return { profile: preview.displayProfile, revision: preview.revision, previewHash: preview.previewHash, refreshAccounts: preview.refreshAccounts, ...shareAll };
   },
 });
@@ -954,7 +991,7 @@ export const publishSelected = mutation({
     if (prepared.published?.takenDownAt) throw userError("This profile is under review. Contact 33@lecturesfrom.com.");
     if (expectedPublicationRevision !== prepared.revision) throw userError("Your publication changed. Open a fresh preview before publishing.");
     if (expectedPreviewHash !== prepared.previewHash) throw userError("The sharing preview changed. Open a fresh preview before publishing.");
-    if (change.kind === "SHARE_ALL_CONFIRMED" && prepared.selections.length === 0) throw userError("There are no confirmed cards left to share.");
+    if (change.kind === "SHARE_ALL_CONFIRMED" && prepared.selections.length === 0 && prepared.updatedCount === 0 && !prepared.detailsChanged) throw userError("There are no confirmed cards left to share.");
     const now = new Date().toISOString();
     if (change.kind === "REMOVE_ALL") {
       // Every public relationship goes private and stops refreshing, as each

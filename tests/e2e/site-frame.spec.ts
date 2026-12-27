@@ -4,7 +4,7 @@ for (const width of [1440, 460, 390, 320]) test(`Origins and branded footer rema
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/");
   const navigation = page.getByRole("navigation", { name: "Main navigation" });
-  await expect(navigation.getByRole("link", { name: "Origins", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "Search", exact: true })).toHaveAttribute("href", "/search");
   const footer = page.locator(".site-footer");
   await expect(footer.getByRole("link", { name: "Proper Respect home" })).toBeVisible();
   await expect(footer.locator("img")).toHaveAttribute("src", /PR-mark-black/);
@@ -12,9 +12,9 @@ for (const width of [1440, 460, 390, 320]) test(`Origins and branded footer rema
   await expect(footer.getByRole("link", { name: "Terms", exact: true })).toHaveAttribute("href", "/about/terms");
   await expect(footer.getByRole("link", { name: "How evidence works", exact: true })).toHaveAttribute("href", "/about/methodology");
   await expect(footer.getByRole("link", { name: /Help|Social/ })).toHaveCount(0);
-  await expect(footer.locator(".site-footer-placeholder")).toHaveCount(2);
+  await expect(footer.getByText("Coming soon")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await navigation.getByRole("link", { name: "Origins", exact: true }).click();
+  await footer.getByRole("link", { name: "Origins", exact: true }).click();
   await expect(page).toHaveURL(/\/about\/origins$/);
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("Giving credit its context");
@@ -38,7 +38,7 @@ for (const width of [390, 320]) test(`every header link reads in full and is tap
   await page.goto("/");
   const navigation = page.getByRole("navigation", { name: "Main navigation" });
   const links = navigation.getByRole("link");
-  await expect(links).toHaveText(["Origins", "Sign in", "Your collection"]);
+  await expect(links).toHaveText(["Search", "Sign in", "Your collection"]);
   const frame = (await navigation.boundingBox())!;
   let widest = { name: "", width: 0 };
   for (const link of await links.all()) {
@@ -63,7 +63,7 @@ for (const width of [390, 320]) test(`every header link reads in full and is tap
 test("wide screens keep the same-page header anchors", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link")).toHaveText(["How it works", "Example", "Origins", "Sign in", "Your collection"]);
+  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link")).toHaveText(["How it works", "Example", "Origins", "Search", "Sign in", "Your collection"]);
 });
 
 /** WCAG relative luminance contrast between two computed "rgb(r, g, b)" colours. */

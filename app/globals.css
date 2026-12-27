@@ -1828,8 +1828,6 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
 .site-footer-group ul { list-style: none; padding: 0; margin: 0; }
 .site-footer-group li { margin: 0 0 1rem; }
 .site-footer-group a { text-underline-offset: .2em; }
-.site-footer-placeholder { display: block; color: var(--secondary); }
-.site-footer-placeholder small { display: block; font-size: .75rem; font-weight: 400; }
 .site-footer-bottom { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .6rem 1.5rem; border-top: 1px solid var(--line); margin-top: 3rem; padding-top: 1.2rem; }
 .origins-shell { max-width: 70rem; min-height: 55vh; padding: clamp(3rem, 8vw, 7rem) clamp(1.25rem, 4vw, 5rem); }
 .origins-shell .eyebrow { color: var(--respect-red); }

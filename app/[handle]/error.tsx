@@ -9,9 +9,8 @@ export default function ProfileError({
 }) {
   return (
     <main className="system-message">
-      <p className="eyebrow">PUBLIC RECORD / UNAVAILABLE</p>
       <h1>This page couldn’t be loaded.</h1>
-      <p>No source records were exposed.</p>
+      <p>Something went wrong on our side. The page is still there, so give it another try.</p>
       <button className="button" onClick={retry}>
         Try again
       </button>

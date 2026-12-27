@@ -32,13 +32,14 @@
 .list a:hover .name { text-decoration: underline; text-underline-offset: .2em; }
 .name { font-weight: 800; font-size: 1.2rem; min-width: 0; overflow-wrap: anywhere; }
 .meta { color: var(--secondary); font-size: .95rem; min-width: 0; overflow-wrap: anywhere; }
+.tool { display: inline-flex; align-items: center; gap: .85rem; min-width: 0; }
+.runs { flex-basis: 100%; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
 .more { display: inline-flex; align-items: center; min-height: 44px; margin-top: .75rem; font-weight: 700; color: var(--ink); text-underline-offset: .22em; }
 
-.groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.5rem, 4vw, 4rem); margin-top: clamp(2rem, 4vw, 3.5rem); }
+.toolTitle { --tool-mark: clamp(3.2rem, 8vw, 5.5rem); display: flex; align-items: center; gap: clamp(.8rem, 2vw, 1.4rem); }
+.toolTitle h1 { min-width: 0; }
+.add { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 52px; margin-top: 1.5rem; padding: .75rem 1.4rem; border: 3px solid var(--ink); background: var(--ink); color: var(--action-text); font-weight: 800; text-decoration: none; }
+.add:hover { background: var(--respect-red); border-color: var(--respect-red); }
+.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: clamp(1.5rem, 4vw, 4rem); margin-top: clamp(2rem, 4vw, 3.5rem); }
 .group { min-width: 0; }
 .group h2 { font-stretch: 62%; font-weight: 900; text-transform: uppercase; font-size: clamp(1.8rem, 3.5vw, 2.6rem); line-height: .95; }
-.count { color: var(--respect-red); }
-
-@media (max-width: 720px) {
-  .groups { grid-template-columns: minmax(0, 1fr); }
-}
