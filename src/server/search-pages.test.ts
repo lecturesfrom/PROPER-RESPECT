@@ -59,9 +59,9 @@ it("a tool page lists who uses it now and who used it before, each linking to th
   const $ = await tool("clay");
   expect($("h1").text()).toBe("Clay");
   expect($('section[aria-labelledby="uses-now"] h2').text()).toBe("Uses it now");
-  expect(rows($, 'section[aria-labelledby="uses-now"]')).toEqual([["/synthetic-sam", "Synthetic Sam@synthetic-sam · Daily"]]);
+  expect(rows($, 'section[aria-labelledby="uses-now"]')).toEqual([["/synthetic-sam", "Synthetic Sam@synthetic-sam · DailyEvery list starts here."]]);
   expect($('section[aria-labelledby="used-before"] h2').text()).toBe("Used before");
-  expect(rows($, 'section[aria-labelledby="used-before"]')).toEqual([["/synthetic-ria", "Synthetic Ria@synthetic-ria · Stopped using"]]);
+  expect(rows($, 'section[aria-labelledby="used-before"]')).toEqual([["/synthetic-ria", "Synthetic Ria@synthetic-ria · Stopped usingBuilt my first outbound lists with it."]]);
   expect($('section[aria-labelledby="used-before"]').text()).toContain("Past tools count");
   expect($("main").find('a[href="/app/collection"]').text()).toBe("Add Clay to your page");
   // Nobody used Wispr Flow before, so its page has no empty group saying so.

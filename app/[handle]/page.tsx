@@ -7,13 +7,14 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ProductCard } from "@/components/product-card";
 import { getPublicMailboxAggregate } from "@/src/data/get-public-mailbox-aggregate";
-import { getListedToolSlugs } from "@/src/data/search";
+import { getListedToolSlugs, getPagesInCommon } from "@/src/data/search";
 import { listedToolSlug } from "@/src/domain/search-listing";
 import { getPublicProfile } from "@/src/data/get-public-profile";
 import { pageDescription, pageShelves, shelfCounts } from "@/src/domain/page-shelves";
 import { shareImagePath } from "@/src/server/page-share-image";
 import { publicPageMetadata, publicSiteOrigin } from "@/src/server/public-site";
 import { cardAnchor, PageTools } from "@/components/page-tools";
+import { PagesInCommon } from "@/components/pages-in-common";
 import { ShareLinks } from "@/components/share-links";
 import { reportHref } from "@/src/domain/report-link";
 import styles from "./profile.module.css";
@@ -45,7 +46,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
 
   if (!profile) notFound();
   if (profile.handle !== rawHandle) permanentRedirect(`/${profile.handle}`);
-  const [retainedSources, toolPages] = await Promise.all([getPublicMailboxAggregate(profile.handle), getListedToolSlugs(profile.handle)]);
+  const [retainedSources, toolPages, inCommon] = await Promise.all([getPublicMailboxAggregate(profile.handle), getListedToolSlugs(profile.handle), getPagesInCommon(profile.handle)]);
   // The request's day, so a snapshot's and a price's age read the same in the server's HTML and the visitor's browser.
   const today = new Date().toISOString().slice(0, 10);
   const shelves = pageShelves(profile.cards);
@@ -98,6 +99,8 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
       </section>
 
       <RetainedMailboxAggregate sources={retainedSources} />
+
+      <PagesInCommon pages={inCommon} cards={profile.cards} />
 
       <section className={styles.join} aria-labelledby="join-heading">
         <h2 id="join-heading">What do you run?</h2>

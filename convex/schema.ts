@@ -481,6 +481,9 @@ export default defineSchema({
     productName: v.string(),
     usedBefore: v.boolean(),
     levelLabel: v.string(),
+    // The line on the front of the card, in its owner's words. Absent when it has none, or on a row written before
+    // this field.
+    line: v.optional(v.string()),
   })
     .index("by_handle", ["handle"])
     .index("by_product_people", ["productSlug", "usedBefore", "sortName"]),

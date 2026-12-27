@@ -29,8 +29,8 @@ test("fixture mode counts people per tool, and a tool page splits them into now 
   expect((await searchTools("wis")).tools.map(tool => tool.slug)).toEqual(["wisprflow"]);
   expect(await getToolPage("clay")).toEqual({
     slug: "clay", name: "Clay", peopleNow: 1, peopleBefore: 1,
-    now: { people: [{ handle: "synthetic-sam", displayName: "Synthetic Sam", levelLabel: "Daily" }], nextAfter: null },
-    before: { people: [{ handle: "synthetic-ria", displayName: "Synthetic Ria", levelLabel: "Stopped using" }], nextAfter: null },
+    now: { people: [{ handle: "synthetic-sam", displayName: "Synthetic Sam", levelLabel: "Daily", line: "Every list starts here." }], nextAfter: null },
+    before: { people: [{ handle: "synthetic-ria", displayName: "Synthetic Ria", levelLabel: "Stopped using", line: "Built my first outbound lists with it." }], nextAfter: null },
   });
   expect(await getToolPage("no-such-tool")).toBeNull();
   expect(await getToolPage("Not A Slug")).toBeNull();

@@ -1,5 +1,6 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import { ownerLine } from "./system-lines";
 import { cardStatusLabel, isRelationshipLevel, levelStatus, type RelationshipStatus } from "./relationship-level";
 
 // The one place that decides who search, tool pages and the sitemap show. The owner was least sure of these
@@ -43,6 +44,16 @@ export const SEARCH_WORDS_MAX = 16;
 // https://regex101.com/?regex=%5B%5E%5Cp%7BL%7D%5Cp%7BN%7D%5D%2B&flags=gu&testString=clay-code%20tools
 const WORD_BREAK = /[^\p{L}\p{N}]+/u;
 
+/**
+ * What a search looks for: the words typed and, when they carry accents, the same words without them, so "Álvarez" also
+ * finds a page that spells it "Alvarez". Listed names are stored both ways, so "alvarez" finds "Álvarez" too.
+ */
+export function searchWords(q: string): string {
+  const term = q.trim();
+  const both = bothSpellings(term);
+  return both.split(WORD_BREAK).filter(Boolean).length > SEARCH_WORDS_MAX ? term : both;
+}
+
 /** What a visitor is told when a search can't be sent, or null when it can. */
 export function searchProblem(q: string): string | null {
   const term = q.trim();
@@ -74,27 +85,40 @@ export type ListedProduct = { slug: string; name: string; domain?: string };
 export type ListingProfile = {
   handle: string;
   displayName: string;
-  cards: readonly { product: ListedProduct; status: RelationshipStatus; level?: string; goTo?: boolean }[];
+  cards: readonly { product: ListedProduct; status: RelationshipStatus; level?: string; goTo?: boolean; headline?: string }[];
 };
 
 export type SearchListing = {
   page: { handle: string; displayName: string; sortName: string; searchText: string; tools: string[] };
-  cards: { productSlug: string; productName: string; searchText: string; usedBefore: boolean; levelLabel: string }[];
+  cards: { productSlug: string; productName: string; searchText: string; usedBefore: boolean; levelLabel: string; /** The line on the front of the card. Absent when it has none. */ line?: string }[];
 };
 
 // Matches any combining mark, such as the accent left when "É" is split into "E" and its acute.
 // https://regex101.com/?regex=%5Cp%7BM%7D%2B&flags=gu&testString=E%CC%81lodie
 const COMBINING_MARKS = /\p{M}+/gu;
+const withoutAccents = (text: string) => text.normalize("NFD").replace(COMBINING_MARKS, "");
 
 /**
  * A name as it is ordered: lower case with accents folded, so "Élodie" sits with E. The database orders the stored key
  * by its characters and bySortName does the same, so the first people it picks are the first the list shows.
  */
-const sortKey = (name: string) => name.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
+const sortKey = (name: string) => withoutAccents(name).toLowerCase();
+
+/** The text as it is spelled and, when it carries accents, once more without them. */
+function bothSpellings(text: string): string {
+  const plain = withoutAccents(text);
+  return plain === text.normalize("NFD") ? text : `${text} ${plain}`;
+}
+
+/**
+ * The line on the front of the card, in its owner's words. Their note stays on their page, also when a card has no
+ * line and shows the note in its place: a note is written for people already looking at the card.
+ */
+const cardLine = (card: { product: ListedProduct; headline?: string }) => ownerLine(card.headline ?? "", card.product.name).trim();
 
 /** A name folded to plain lowercase words for a slug, or null when it can't be done without risking a join of two tools. */
 function namedToolWords(name: string): string | null {
-  const folded = name.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
+  const folded = withoutAccents(name).toLowerCase();
   if (!NAMED_SLUG_SOURCE.test(folded)) return null;
   return folded.replace(SPOKEN_SYMBOL, symbol => ` ${SPOKEN_SYMBOLS[symbol]} `).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || null;
 }
@@ -147,21 +171,23 @@ export function searchListing(profile: ListingProfile | null, listedInSearch: bo
       // A named tool's words, never its prefix or key, so a search for "named" doesn't find every tool added by name.
       const slugWords = (productSlug === card.product.slug ? productSlug : namedToolWords(card.product.name) ?? "").replaceAll("-", " ");
       return [{
-        productSlug, goTo: card.goTo === true, productName: card.product.name, searchText: `${card.product.name} ${slugWords}`,
+        productSlug, goTo: card.goTo === true, productName: card.product.name, searchText: `${bothSpellings(card.product.name)} ${slugWords}`,
         usedBefore: usedBefore(card), levelLabel: cardStatusLabel({ status: card.status, level: isRelationshipLevel(card.level) ? card.level : undefined }),
+        line: cardLine(card),
       }];
     });
   // One person counts once per tool, and current use outranks past use.
   const cards = rows.reduce((kept, row) => {
     const held = kept.get(row.productSlug);
     return held && (row.usedBefore || !held.usedBefore) ? kept : kept.set(row.productSlug, row);
-  }, new Map<string, SearchListing["cards"][number] & { goTo: boolean }>());
+  }, new Map<string, (typeof rows)[number]>());
   const listed = [...cards.values()];
   return {
-    page: { handle, displayName, sortName: `${sortKey(displayName)} ${handle}`, searchText: `${handle} ${handle.replaceAll("-", " ")} ${displayName}`,
+    page: { handle, displayName, sortName: `${sortKey(displayName)} ${handle}`, searchText: `${handle} ${handle.replaceAll("-", " ")} ${bothSpellings(displayName)}`,
       // As the page itself orders them: a go-to first, then the page's order, what is used now before the rest.
       tools: personTools([...listed.filter(card => card.goTo), ...listed.filter(card => !card.goTo)]) },
-    cards: listed.slice(0, LISTED_TOOLS_MAX).map(({ productSlug, productName, searchText, usedBefore, levelLabel }) => ({ productSlug, productName, searchText, usedBefore, levelLabel })),
+    cards: listed.slice(0, LISTED_TOOLS_MAX).map(({ productSlug, productName, searchText, usedBefore, levelLabel, line }) =>
+      ({ productSlug, productName, searchText, usedBefore, levelLabel, ...(line ? { line } : {}) })),
   };
 }
 
@@ -179,4 +205,22 @@ export function previewedUser<User extends { listedInSearch?: boolean }>(user: U
 /** The few tools a person's search result names: what they use now before what they used before, in their page's order. */
 export function personTools(cards: readonly { productName: string; usedBefore: boolean }[]): string[] {
   return [...cards.filter(card => !card.usedBefore), ...cards.filter(card => card.usedBefore)].slice(0, PERSON_TOOLS_SHOWN).map(card => card.productName);
+}
+
+/** The most pages shown at the foot of a page for having the same tools. */
+export const COMMON_PAGES_SHOWN = 4;
+/** How many of a page's tools are looked at to find them, and how many people are read for each. */
+export const COMMON_TOOLS_READ = 16;
+export const COMMON_PEOPLE_READ = 24;
+
+export type CommonPage = { handle: string; displayName: string; /** The tools on both pages, by name. */ tools: string[] };
+type CommonRow = { handle: string; displayName: string; sortName: string; productSlug: string; productName: string };
+
+/** Other people's pages with some of the same tools: the most in common first, then A to Z. */
+export function commonPages(handle: string, rows: readonly CommonRow[]): CommonPage[] {
+  const pages = rows.filter(row => row.handle !== handle).reduce((byHandle, row) =>
+    byHandle.set(row.handle, [...byHandle.get(row.handle) ?? [], row]), new Map<string, CommonRow[]>());
+  return [...pages.values()]
+    .sort((a, b) => b.length - a.length || bySortName(a[0], b[0])).slice(0, COMMON_PAGES_SHOWN)
+    .map(held => ({ handle: held[0].handle, displayName: held[0].displayName, tools: held.map(row => row.productName) }));
 }

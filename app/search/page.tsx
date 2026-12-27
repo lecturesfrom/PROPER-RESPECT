@@ -48,6 +48,7 @@ function PeopleResults({ q, people, more, tools }: { q: string; tools: Tools["to
       : q && tools.length > 0 ? <><p className={styles.note}>Nobody by that name, but {tools.length === 1 ? "this tool matches" : "these tools match"}.</p><ToolList tools={tools} /></>
       : <p className={styles.note}>{q ? "No listed page matches that. Try part of a name or a handle." : "No pages are listed yet."}</p>}
     {more && <p className={styles.note}>{moreResultsText("people", Boolean(q))}</p>}
+    {q && people.length === 0 && tools.length === 0 && <Link className={styles.more} href="/search">See everyone with a listed page</Link>}
   </>;
 }
 

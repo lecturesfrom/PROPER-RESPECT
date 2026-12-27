@@ -34,6 +34,8 @@
 .meta { color: var(--secondary); font-size: .95rem; min-width: 0; overflow-wrap: anywhere; }
 .tool { display: inline-flex; align-items: center; gap: .85rem; min-width: 0; }
 .runs { flex-basis: 100%; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
+/* What someone wrote about the tool: the reason to open their page, so it reads before anything else on the row. */
+.said { flex-basis: 100%; font-size: 1.15rem; line-height: 1.4; overflow-wrap: anywhere; }
 .more { display: inline-flex; align-items: center; min-height: 44px; margin-top: .75rem; font-weight: 700; color: var(--ink); text-underline-offset: .22em; }
 
 .toolTitle { --tool-mark: clamp(3.2rem, 8vw, 5.5rem); display: flex; align-items: center; gap: clamp(.8rem, 2vw, 1.4rem); }

@@ -23,6 +23,18 @@
 .card { min-width: 0; scroll-margin-top: 1rem; }
 .card:target { outline: 4px solid var(--focus-ring); outline-offset: 5px; }
 
+/* Where to go next: other people's pages, each naming what the two share. */
+.common { padding: 0 clamp(1rem, 4vw, 4rem) clamp(2.5rem, 6vw, 5rem); }
+.common ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.common a { display: block; box-sizing: border-box; height: 100%; padding: 1.1rem 1.25rem; border: 1px solid var(--ink); color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.common a:hover { background: var(--panel); }
+.common a:hover strong { text-decoration: underline; text-underline-offset: .2em; }
+.common a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.common strong { font-size: 1.25rem; font-weight: 800; }
+.common small { color: var(--secondary); font-size: .95rem; }
+.commonTools { --tool-mark: 1.6rem; display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .85rem; }
+.commonTools > span { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; }
+
 /* Black on the brand's yellow in both themes, as the share image is. */
 .join { padding: clamp(2rem, 6vw, 5rem) clamp(1.25rem, 4vw, 5rem); background: #ffe600; color: #000; }
 .join h2 { margin: 0; font-family: var(--homepage-sans), Arial, sans-serif; font-size: clamp(2.4rem, 7vw, 5.5rem); font-stretch: 62%; font-weight: 900; line-height: .9; text-transform: uppercase; }

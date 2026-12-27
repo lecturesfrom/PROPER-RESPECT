@@ -305,7 +305,7 @@ async function searchFixture() {
   return { t, ...ids, addProp, publish, model, as };
 }
 
-test("publishing lists only the page's published cards: a draft, a private card, words and a cost never enter search", async () => {
+test("publishing lists only the page's published cards: a draft, a private card, a note, a bio and a cost never enter search", async () => {
   const f = await searchFixture();
   const clay = await f.addProp(f.sam, f.clay, { cost: { amount: MONTHLY_PRICE, currency: "USD", cadence: "MONTHLY", basis: "OWNER_REPORTED", asOf: "2026-11-01" }, costVisibility: "PUBLIC" });
   const github = await f.addProp(f.sam, f.github, { status: "ARCHIVED", level: "STOPPED" });
@@ -320,7 +320,9 @@ test("publishing lists only the page's published cards: a draft, a private card,
     tools: [["clay", "Clay", 1, 0, 1], ["github", "GitHub", 0, 1, 1]],
   });
   const stored = JSON.stringify(await f.t.run(async ctx => [await ctx.db.query("listedPages").collect(), await ctx.db.query("listedCards").collect(), await ctx.db.query("listedTools").collect()]));
-  for (const hidden of ["Notion", "Linear", "synthetic headline", "synthetic note", "private bio", String(MONTHLY_PRICE)]) expect(stored).not.toContain(hidden);
+  // The line on a published card is public already and goes with it.
+  expect(stored).toContain("A synthetic headline");
+  for (const hidden of ["Notion", "Linear", "synthetic note", "private bio", String(MONTHLY_PRICE)]) expect(stored).not.toContain(hidden);
 
   expect((await f.t.query(api.publicProfiles.searchPeople, { q: "synthetic" })).people).toEqual([{ handle: "synthetic-sam", displayName: "Synthetic Sam", tools: ["Clay", "GitHub"] }]);
   expect((await f.t.query(api.publicProfiles.searchPeople, { q: "Sam" })).people.map(person => person.handle)).toEqual(["synthetic-sam"]);
@@ -405,8 +407,8 @@ test("a tool page lists people A to Z in two groups, counts people per tool, and
 
   expect(await f.t.query(api.publicProfiles.toolPage, { slug: "clay" })).toEqual({
     slug: "clay", name: "Clay", peopleNow: 2, peopleBefore: 1,
-    now: { people: [{ handle: "synthetic-abe", displayName: "Synthetic Abe", levelLabel: "Testing" }, { handle: "synthetic-sam", displayName: "Synthetic Sam", levelLabel: "Weekly" }], nextAfter: null },
-    before: { people: [{ handle: "synthetic-ria", displayName: "Synthetic Ria", levelLabel: "Tried, didn't adopt" }], nextAfter: null },
+    now: { people: [{ handle: "synthetic-abe", displayName: "Synthetic Abe", levelLabel: "Testing", line: "A synthetic headline" }, { handle: "synthetic-sam", displayName: "Synthetic Sam", levelLabel: "Weekly", line: "A synthetic headline" }], nextAfter: null },
+    before: { people: [{ handle: "synthetic-ria", displayName: "Synthetic Ria", levelLabel: "Tried, didn't adopt", line: "A synthetic headline" }], nextAfter: null },
   });
   expect(await f.t.query(api.publicProfiles.toolPage, { slug: "notion" })).toBeNull();
   expect(await f.t.query(api.publicProfiles.toolPage, { slug: "Not A Slug" })).toBeNull();
@@ -414,6 +416,31 @@ test("a tool page lists people A to Z in two groups, counts people per tool, and
   expect((await f.t.query(api.publicProfiles.searchPeople, { q: "" })).people.map(person => person.handle)).toEqual(["synthetic-abe", "synthetic-ria", "synthetic-sam"]);
   expect((await f.t.query(api.publicProfiles.searchTools, { q: "" })).tools.map(tool => [tool.slug, tool.peopleNow + tool.peopleBefore])).toEqual([["clay", 3], ["github", 1]]);
   expect(await f.t.query(api.publicProfiles.sitemapListing, {})).toEqual({ handles: ["synthetic-abe", "synthetic-ria", "synthetic-sam"], tools: ["clay", "github"] });
+});
+
+test("a page leads to other listed pages with the same tools, and one that isn't listed leads nowhere and is never led to", async () => {
+  const f = await searchFixture();
+  await f.publish(f.as("synthetic-sam"), [[await f.addProp(f.sam, f.clay), true], [await f.addProp(f.sam, f.github), true]]);
+  await f.publish(f.as("synthetic-ria"), [[await f.addProp(f.ria, f.clay, { status: "ARCHIVED", level: "STOPPED" }), true], [await f.addProp(f.ria, f.notion), true]]);
+  await f.publish(f.as("synthetic-abe"), [[await f.addProp(f.abe, f.clay), true], [await f.addProp(f.abe, f.github), true]]);
+  const common = (handle: string) => f.t.query(api.publicProfiles.pagesInCommon, { handle });
+  expect(await common("synthetic-sam")).toEqual([
+    { handle: "synthetic-abe", displayName: "Synthetic Abe", tools: ["Clay", "GitHub"] }, { handle: "synthetic-ria", displayName: "Synthetic Ria", tools: ["Clay"] },
+  ]);
+  await f.as("synthetic-abe").mutation(api.publicProfiles.setSearchListing, { listed: false });
+  expect((await common("synthetic-sam")).map(page => page.handle)).toEqual(["synthetic-ria"]);
+  expect([await common("synthetic-abe"), await common("nobody-here"), await common("Not A Handle")]).toEqual([[], [], []]);
+});
+
+test("a card's new line reaches its tool page, and taking the line away takes it off", async () => {
+  const f = await searchFixture();
+  const clay = await f.addProp(f.sam, f.clay, { headline: "Where every list starts." });
+  const said = async () => (await f.t.query(api.publicProfiles.toolPage, { slug: "clay" }))?.now.people.map(person => person.line);
+  await f.publish(f.as("synthetic-sam"), [[clay, true]]);
+  expect(await said()).toEqual(["Where every list starts."]);
+  await f.t.run(ctx => ctx.db.patch(clay, { headline: "", relationshipVersion: 2 }));
+  await f.publish(f.as("synthetic-sam"), [[clay, true]]);
+  expect(await said()).toEqual([undefined]);
 });
 
 test("two people who add the same tool by name meet on one tool page, and each page links to it (#244)", async () => {

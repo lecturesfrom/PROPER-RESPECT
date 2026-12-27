@@ -51,13 +51,19 @@ test("a tool page shows who uses it now and who used it before, each opening the
   expect(await page.title()).toContain("Clay: who uses it");
   const now = page.getByRole("region", { name: "Uses it now" });
   const before = page.getByRole("region", { name: "Used before" });
-  await expect(now.getByRole("link")).toHaveText(["Synthetic Sam@synthetic-sam · Daily"]);
-  await expect(before.getByRole("link")).toHaveText(["Synthetic Ria@synthetic-ria · Stopped using"]);
+  await expect(now.getByRole("link")).toHaveText(["Synthetic Sam@synthetic-sam · DailyEvery list starts here."]);
+  await expect(before.getByRole("link")).toHaveText(["Synthetic Ria@synthetic-ria · Stopped usingBuilt my first outbound lists with it."]);
   expect(await fitsWidth(page)).toBe(true);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await before.getByRole("link").first().click();
   await expect(page).toHaveURL(atPath("/synthetic-ria"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Synthetic Ria");
+  // Her page leads on to the others who have Clay, so browsing never ends at one person.
+  const others = page.getByRole("region", { name: "Same tools, other people" });
+  await expect(others.getByRole("link")).toHaveText(["Synthetic Sam @synthetic-samCClay"]);
+  expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
+  await others.getByRole("link").click();
+  await expect(page).toHaveURL(atPath("/synthetic-sam"));
   expect((await page.goto("/tools/no-such-tool"))?.status()).toBe(NOT_FOUND);
 });
 
