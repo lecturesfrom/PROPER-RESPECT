@@ -21,8 +21,8 @@ let fixtureHtml: string;
 let backend: PeopleBackend;
 test.beforeAll(async () => {
   const result = await build({
-    stdin: { contents: `import {createElement} from "react"; import {createRoot} from "react-dom/client"; import {OnboardingClient} from "./components/onboarding-client";
-      createRoot(document.getElementById("root")).render(createElement(OnboardingClient, {publicOrigin:${JSON.stringify(SITE)}}));`, resolveDir: process.cwd() },
+    stdin: { contents: `import {createElement} from "react"; import {createRoot} from "react-dom/client"; import {OnboardingClient} from "./components/onboarding-client"; import {ConnectionNotice} from "./components/connection-notice";
+      createRoot(document.getElementById("root")).render(createElement("div", null, createElement(OnboardingClient, {publicOrigin:${JSON.stringify(SITE)}}), createElement(ConnectionNotice)));`, resolveDir: process.cwd() },
     bundle: true, write: false, outfile: "new-people-fixture.js", platform: "browser", format: "iife", jsx: "automatic",
     loader: { ".css": "local-css" }, define: { "process.env.NODE_ENV": '"production"' },
     plugins: [{ name: "new-people-boundary", setup(builder) {
@@ -229,6 +229,23 @@ test("someone with a connected mailbox is told to disconnect it first, and nothi
   await expect(visit.page.getByRole("heading", { level: 1 })).toHaveText("Your collection");
   expect(visit.deletedSignIns).toEqual([]);
   expect(await backend.call("query", "onboarding:getState", {}, visit.newcomer.person)).toMatchObject({ value: { user: { authSubject: "user_mail" }, cards: [{ product: { name: "Clay" } }] } });
+  expect(visit.errors).toEqual([]);
+  await visit.close();
+});
+
+test("someone who loses their connection is told what happens to what they save, and only once it has been gone a while", async ({ browser }) => {
+  const visit = await arrive(browser, SIZES[0], { person: { id: "user_train", email: "train@example.com", fullName: "Ty Reed" }, handle: "ty", publicName: "Ty Reed", tools: [{ name: "Clay", line: "" }] });
+  await signUpAndSave(visit);
+  const connection = (change: Record<string, unknown>) => visit.page.evaluate(state => (window as unknown as { setConnection: (state: unknown) => void }).setConnection(state), change);
+  const notice = visit.page.getByRole("status").filter({ hasText: "No connection." });
+  await connection({ isWebSocketConnected: false });
+  await expect(notice).toHaveCount(0);
+  await expect(notice).toHaveText("No connection. Everything you saved is safe. Anything you save now waits in this tab until you're back online.");
+  await connection({ inflightMutations: 1 });
+  await expect(notice).toContainText("Your last change is waiting in this tab");
+  await readable(visit.page);
+  await connection({ isWebSocketConnected: true, inflightMutations: 0 });
+  await expect(notice).toHaveCount(0);
   expect(visit.errors).toEqual([]);
   await visit.close();
 });

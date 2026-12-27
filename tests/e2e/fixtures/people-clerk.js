@@ -9,6 +9,6 @@ export const Show = ({ children, fallback }) => useSignedIn() ? children : fallb
 export const SignInButton = ({ children, forceRedirectUrl }) => cloneElement(children, { onClick: () => { signIn(); location.assign(forceRedirectUrl); } });
 export const UserButton = () => null;
 export const useUser = () => ({ user: useSignedIn() ? user : null });
-export const useAuth = () => ({ isLoaded: true, getToken: async () => null, sessionClaims: {} });
+export const useAuth = () => ({ isLoaded: true, isSignedIn: useSignedIn(), getToken: async () => null, sessionClaims: {} });
 export const useClerk = () => ({ openUserProfile: () => {} });
 export const useReverification = fetcher => fetcher;
