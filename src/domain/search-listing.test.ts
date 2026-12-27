@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { handleSchema } from "./handle";
-import { bySortName, listedToolSlug, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, previewedUser, SEARCH_QUERY_MAX, SEARCH_WORDS_MAX, SHOW_PAST_USERS, searchListing, searchProblem, usedBefore, type ListingProfile } from "./search-listing";
+import { bySortName, listedToolSlug, personTools, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, previewedUser, SEARCH_QUERY_MAX, SEARCH_WORDS_MAX, SHOW_PAST_USERS, searchListing, searchProblem, usedBefore, type ListingProfile } from "./search-listing";
 import { RELATIONSHIP_LEVELS } from "./relationship-level";
 
 const card = (slug: string, fields: Partial<ListingProfile["cards"][number]> = {}): ListingProfile["cards"][number] => ({
@@ -161,4 +161,10 @@ describe("the order people are listed in", () => {
     // The database orders the stored key the same way, so what it picks first is what the list shows first.
     expect([...people].sort(bySortName).map(person => person.sortName)).toEqual(people.map(person => person.sortName).sort());
   });
+});
+
+it("a person's result names what they use now first, four at most", () => {
+  const card = (productName: string, usedBefore: boolean) => ({ productName, usedBefore });
+  expect(personTools([card("Old", true), card("Clay", false), card("GitHub", false)])).toEqual(["Clay", "GitHub", "Old"]);
+  expect(personTools(["A", "B", "C", "D", "E"].map(name => card(name, false)))).toEqual(["A", "B", "C", "D"]);
 });

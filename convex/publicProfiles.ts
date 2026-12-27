@@ -6,7 +6,7 @@ import { publicProfileValidator } from "./validators";
 import { productBrandEligibility, retainedProductBrand } from "./productBrands";
 import { projectPublicProfileV1, withHttpArtifacts } from "../src/domain/public-profile";
 import { handleSchema, RESERVED_HANDLES } from "../src/domain/handle";
-import { bySortName, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, NAMED_TOOL_PREFIX, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_CURSOR_MAX, TOOL_PEOPLE_PAGE } from "../src/domain/search-listing";
+import { bySortName, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, NAMED_TOOL_PREFIX, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_CURSOR_MAX, TOOL_PEOPLE_PAGE, PERSON_TOOLS_READ, personTools } from "../src/domain/search-listing";
 import { chosenDisplayName } from "../src/domain/display-name";
 import { isHttpUrl } from "../src/domain/http-url";
 import { isRelationshipLevel, type RelationshipLevel } from "../src/domain/relationship-level";
@@ -369,14 +369,17 @@ const toolGroupValidator = v.object({
 /** People with a listed page whose handle or name matches: the closest matches, shown A to Z. An empty search lists the first people A to Z. */
 export const searchPeople = query({
   args: { q: v.string() },
-  returns: v.object({ people: v.array(v.object({ handle: v.string(), displayName: v.string() })), more: v.boolean() }),
+  returns: v.object({ people: v.array(v.object({ handle: v.string(), displayName: v.string(), tools: v.array(v.string()) })), more: v.boolean() }),
   handler: async (ctx, { q }) => {
     const term = searchTerm(q);
     const rows = term
       ? await ctx.db.query("listedPages").withSearchIndex("search_people", search => search.search("searchText", term)).take(SEARCH_RESULTS_MAX + 1)
       : await ctx.db.query("listedPages").withIndex("by_sort_name").take(SEARCH_RESULTS_MAX + 1);
     const people = rows.slice(0, SEARCH_RESULTS_MAX).sort(bySortName);
-    return { people: people.map(({ handle, displayName }) => ({ handle, displayName })), more: rows.length > SEARCH_RESULTS_MAX };
+    return { people: await Promise.all(people.map(async ({ handle, displayName }) => {
+      const cards = await ctx.db.query("listedCards").withIndex("by_handle", q => q.eq("handle", handle)).take(PERSON_TOOLS_READ);
+      return { handle, displayName, tools: personTools(cards) };
+    })), more: rows.length > SEARCH_RESULTS_MAX };
   },
 });
 

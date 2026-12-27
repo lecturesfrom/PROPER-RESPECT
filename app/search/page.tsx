@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SearchTabs, type SearchTab } from "@/components/search-tabs";
+import { ToolMark } from "@/components/tool-mark";
+import { directoryEntry } from "@/src/domain/product-directory";
 import { searchPeople, searchQueryProblem, searchTools } from "@/src/data/search";
 import { publicPathMetadata } from "@/src/server/public-site";
 import { moreResultsText, searchPageDescription, searchPageTitle, toolCountsText } from "@/src/server/search-copy";
@@ -28,7 +30,8 @@ function PeopleResults({ q, people, more }: { q: string } & Awaited<ReturnType<t
     {people.length === 0
       ? <p className={styles.note}>{q ? "No listed page matches that. Try part of a name or a handle." : "No pages are listed yet."}</p>
       : <ul className={styles.list}>{people.map(person => <li key={person.handle}>
-        <Link href={`/${person.handle}`}><span className={styles.name}>{person.displayName}</span><span className={styles.meta}>@{person.handle}</span></Link>
+        <Link href={`/${person.handle}`}><span className={styles.name}>{person.displayName}</span><span className={styles.meta}>@{person.handle}</span>
+          {person.tools.length > 0 && <span className={styles.runs}>{person.tools.join(", ")}</span>}</Link>
       </li>)}</ul>}
     {more && <p className={styles.note}>{moreResultsText("people", Boolean(q))}</p>}
   </>;
@@ -41,9 +44,10 @@ function ToolResults({ q, tools, more }: { q: string } & Awaited<ReturnType<type
     {tools.length === 0
       ? <p className={styles.note}>{q ? "No listed page has a tool by that name yet." : "No pages are listed yet."}</p>
       : <ul className={styles.list}>{tools.map(tool => <li key={tool.slug}>
-        <Link href={`/tools/${tool.slug}`}><span className={styles.name}>{tool.name}</span><span className={styles.meta}>{toolCountsText(tool)}</span></Link>
+        <Link href={`/tools/${tool.slug}`}><span className={styles.tool}><ToolMark name={tool.name} slug={tool.slug} domain={directoryEntry(tool.slug)?.domain} /><span className={styles.name}>{tool.name}</span></span><span className={styles.meta}>{toolCountsText(tool)}</span></Link>
       </li>)}</ul>}
     {more && <p className={styles.note}>{moreResultsText("tools", Boolean(q))}</p>}
+    {q && tools.length === 0 && <Link className={styles.more} href="/app/collection">Use it? Be the first to list it</Link>}
   </>;
 }
 

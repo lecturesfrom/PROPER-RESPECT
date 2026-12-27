@@ -25,14 +25,14 @@ it("an empty search shows listed people A to Z, one box and two tabs that keep t
   expect($('[role="tablist"][aria-label="Search for"] [role="tab"]').map((_, tab) => [[$(tab).text(), $(tab).attr("href"), $(tab).attr("aria-selected")]]).get())
     .toEqual([["People", "/search", "true"], ["Tools", "/search?tab=tools", "false"]]);
   expect($('[role="tabpanel"] h2').text()).toBe("People with a listed page, A to Z");
-  expect(rows($)).toEqual([["/lecturesfrom", "Keegan Moody@lecturesfrom"], ["/synthetic-ria", "Synthetic Ria@synthetic-ria"], ["/synthetic-sam", "Synthetic Sam@synthetic-sam"]]);
+  expect(rows($)).toEqual([["/lecturesfrom", "Keegan Moody@lecturesfromGitHub, Wispr Flow"], ["/synthetic-ria", "Synthetic Ria@synthetic-riaClay"], ["/synthetic-sam", "Synthetic Sam@synthetic-samClay, GitHub"]]);
   expect(DASHES.filter(dash => $("main").text().includes(dash))).toEqual([]);
 });
 
 it("a search finds a person, and the Tools tab finds a tool with its counts", async () => {
   const people = await search({ q: "sam" });
   expect(people('[role="tabpanel"] h2').text()).toBe("People matching “sam”");
-  expect(rows(people)).toEqual([["/synthetic-sam", "Synthetic Sam@synthetic-sam"]]);
+  expect(rows(people)).toEqual([["/synthetic-sam", "Synthetic Sam@synthetic-samClay, GitHub"]]);
   expect(people('[role="tab"][href="/search?q=sam&tab=tools"]').text()).toBe("Tools");
 
   const tools = await search({ q: "clay", tab: "tools" });
@@ -63,6 +63,9 @@ it("a tool page lists who uses it now and who used it before, each linking to th
   expect($('section[aria-labelledby="used-before"] h2').text()).toBe("Used before");
   expect(rows($, 'section[aria-labelledby="used-before"]')).toEqual([["/synthetic-ria", "Synthetic Ria@synthetic-ria · Stopped using"]]);
   expect($('section[aria-labelledby="used-before"]').text()).toContain("Past tools count");
+  expect($("main").find('a[href="/app/collection"]').text()).toBe("Add Clay to your page");
+  // Nobody used Wispr Flow before, so its page has no empty group saying so.
+  expect((await tool("wisprflow"))("main section h2").map((_, heading) => heading.children.flatMap(child => "data" in child ? [child.data] : [])).get()).toEqual(["Uses it now"]);
   expect(DASHES.filter(dash => $("main").text().includes(dash))).toEqual([]);
   const metadata = await toolMetadata({ params: Promise.resolve({ slug: "clay" }), searchParams: Promise.resolve({}) });
   expect([metadata.title, metadata.alternates?.canonical]).toEqual(["Clay: who uses it", "https://public.example/tools/clay"]);
