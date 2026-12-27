@@ -213,6 +213,9 @@ test("finishing the sentence on a tool's row writes its card's line, in the tens
   expect(line("plan trips", levelChoice("STOPPED"))).toBe("I don't use Notion anymore, but I used it to plan trips.");
   expect(line("plan trips", levelChoice("TESTING"))).toBe("I'm testing Notion to plan trips.");
   expect(line("I live in it")).toBe("I live in it.");
+  // A name this long leaves no room for a line that names it, and what they wrote is what has to stay.
+  const words = "w".repeat(TRAY_USE_MAX);
+  expect(trayLine({ name: "N".repeat(TYPED_NAME_MAX), ...levelChoice("WEEKLY"), use: words })).toBe(`I use it to ${words}.`);
   expect([line(""), line("  "), line("to "), line(".")]).toEqual(["", "", "", ""]);
   expect([levelChoice("WEEKLY"), levelChoice("PAUSED"), levelChoice("TESTING"), { status: "ARCHIVED" } as const].map(sentenceStart)).toEqual(["I use it to", "I used it to", "I'm testing it to", "I used it to"]);
 });
@@ -228,6 +231,8 @@ test("a save sends the line that was on screen and never the words it was made f
   // Changing the level keeps the words and rewrites the line around them.
   expect(savePicks(trayReducer(filled, { type: "setLevel", key: first.key, level: "STOPPED" }))[0].headline).toBe("I don't use Clay anymore, but I used it to build lists.");
   expect(trayReducer(filled, { type: "saved", result: { created: 2, confirmed: 0, unchanged: 0 } }).saved?.withoutLine).toBe(1);
+  // The blank one was saved before, with whatever it said then, so this save leaves nothing to go through.
+  expect(trayReducer(filled, { type: "saved", result: { created: 1, confirmed: 0, unchanged: 1, items: [{ outcome: "CREATED" }, { outcome: "UNCHANGED" }] } }).saved).toEqual({ saved: 2, created: 1, confirmed: 0, unchanged: 1, withoutLine: 0 });
   expect(trayReducer(listed, { type: "setUse", key: first.key, use: "x".repeat(TRAY_USE_MAX + 5) }).items[0].use).toHaveLength(TRAY_USE_MAX);
 });
 

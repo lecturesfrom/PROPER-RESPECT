@@ -45,6 +45,9 @@ export type Tray = Readonly<{
   saved: SavedSummary | null;
 }>;
 
+/** What the server did with each pick, in the order they were sent. A tool saved before stays as it was. */
+export type SavedResult = Readonly<{ created: number; confirmed: number; unchanged: number; items?: readonly Readonly<{ outcome: string }>[] }>;
+
 export type TrayAction =
   | { type: "addMany"; picks: readonly ListPick[]; held: readonly string[] }
   | { type: "addEntry"; entry: TrayEntry; held: readonly string[] }
@@ -53,7 +56,7 @@ export type TrayAction =
   | { type: "setLevel"; key: string; level: RelationshipLevel }
   | { type: "setUse"; key: string; use: string }
   | { type: "remove"; key: string }
-  | { type: "saved"; result: { created: number; confirmed: number; unchanged: number } };
+  | { type: "saved"; result: SavedResult };
 
 /** One tool from a list typed or pasted all at once: "Notion, Figma, Spotify". */
 export type ListPick = Readonly<{ kind: "directory"; entry: TrayEntry }> | Readonly<{ kind: "typed"; name: string; domain: string }>;
@@ -144,7 +147,10 @@ export function trayLine(item: Pick<TrayItem, "name" | "level" | "status" | "use
   const [first] = words.split(" ");
   const rest = first.slice(1);
   const use = rest === rest.toLowerCase() ? words[0].toLowerCase() + words.slice(1) : words;
-  return suggestedHeadline({ productName: item.name, level: item.level, status: item.status, uses: [use] });
+  const written = (uses: string[]) => suggestedHeadline({ productName: item.name, level: item.level, status: item.status, uses });
+  const line = written([use]);
+  // A very long name leaves no room for what they wrote. The card names the tool anyway, so their words stay.
+  return line === written([]) ? `${sentenceStart(item)} ${use}.` : line;
 }
 
 function directoryItem(entry: TrayEntry, choice = levelChoice(DEFAULT_STACK_LEVEL)): TrayItem {
@@ -196,9 +202,12 @@ const handlers: Handlers = {
     items: tray.items.map(item => item.key === action.key ? { ...item, use: action.use.slice(0, TRAY_USE_MAX) || undefined } : item),
   }),
   remove: (tray, action) => ({ ...tray, items: tray.items.filter(item => item.key !== action.key), lastAdded: null }),
-  saved: (tray, action) => ({
+  saved: (tray, { result: { created, confirmed, unchanged, items } }) => ({
     items: [], lastAdded: null,
-    saved: { saved: action.result.created + action.result.confirmed + action.result.unchanged, ...action.result, withoutLine: tray.items.filter(item => !trayLine(item)).length },
+    saved: {
+      saved: created + confirmed + unchanged, created, confirmed, unchanged,
+      withoutLine: tray.items.filter((item, index) => !trayLine(item) && items?.[index]?.outcome !== "UNCHANGED").length,
+    },
   }),
 };
 

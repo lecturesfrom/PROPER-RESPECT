@@ -21,7 +21,7 @@ import { ToolMark } from "./tool-mark";
 
 type DirectoryModule = typeof import("@/src/domain/product-directory") & typeof import("@/src/client/typed-pick");
 type SaveArgs = { operationId: string; picks: SavePick[] };
-type SaveResult = Pick<SaveSelectionResult, "created" | "confirmed" | "unchanged">;
+type SaveResult = Pick<SaveSelectionResult, "created" | "confirmed" | "unchanged"> & Partial<Pick<SaveSelectionResult, "items">>;
 
 // convex/_generated/api is regenerated only against a deployment, so this names the function directly.
 const saveSelection = makeFunctionReference<"mutation", SaveArgs, SaveSelectionResult>("stack:saveSelection");
@@ -242,7 +242,7 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
     try {
       const result = await onSave({ operationId: attempt.current.operationId, picks });
       // The save button leaves with the list it saved, so focus moves on to the step that takes its place.
-      flushSync(() => dispatch({ type: "saved", result: { created: result.created, confirmed: result.confirmed, unchanged: result.unchanged } }));
+      flushSync(() => dispatch({ type: "saved", result }));
       nextStep.current?.focus();
       attempt.current = null;
     } catch (reason) {
