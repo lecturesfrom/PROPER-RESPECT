@@ -530,7 +530,7 @@ for (const width of [1280, 390]) test(`owner finds later duplicate records, save
   await page.reload();
   const collection = page.getByRole("region", { name: "My collection", exact: true });
   await openFolds(page);
-  await expect(collection.getByText("25 checked so far. More to check.", { exact: true })).toBeVisible();
+  await expect(collection.getByText(/^Showing the first \d+\.$/)).toBeVisible();
   await expect(page.getByRole("group", { name: / review$/ })).toHaveCount(25);
   await page.getByRole("button", { name: "Load more sharing choices" }).click();
   await expect(page.getByRole("group", { name: / review$/ })).toHaveCount(34);

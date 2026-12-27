@@ -60,8 +60,8 @@ export function RelationshipFinder({ records, complete, loading, onLoadMore }: {
     </label>}
     {shownViews.length > 1 && <nav className={styles.views} aria-label="Show">{shownViews.map(option => <button key={option} type="button" className="secondary-action" aria-pressed={view === option} onClick={() => setView(option)}>{option}</button>)}</nav>}
     {discoveries && <p className={styles.hint}>Discoveries are tools found in your accounts. They stay private, and out of My tools, until you say how you use them.</p>}
-    <p role="status">{complete ? `${matches.length} tool${matches.length === 1 ? "" : "s"}.` : `${records.length} checked so far. ${loading ? "Checking more…" : "More to check."}`}</p>
-    {matches.length === 0 && <p>{!complete ? "Nothing yet, and there are more to check." : query || view !== "My tools" ? "Nothing matches. Try All or a different name." : "Your tools show up here once you save them."}</p>}
+    <p role="status">{complete ? `${matches.length} tool${matches.length === 1 ? "" : "s"}.` : loading ? `${matches.length} so far. Loading more…` : `Showing the first ${matches.length}.`}</p>
+    {matches.length === 0 && <p>{!complete ? "Nothing here yet. The rest of your tools are still loading." : query || view !== "My tools" ? "Nothing matches. Try All or a different name." : "Your tools show up here once you save them."}</p>}
     <ul className={styles.results}>{matches.map(row => <li key={row.propId}>
       <a href={relationshipHref(row.propId)} className={styles.result}>
         <ToolMark name={row.name} slug={row.slug} domain={row.domain} />
@@ -71,7 +71,7 @@ export function RelationshipFinder({ records, complete, loading, onLoadMore }: {
         <span className={styles.resultLevel}>{relationshipLabel(row)}</span>
       </a>
     </li>)}</ul>
-    {!complete && <button type="button" className="secondary-action" disabled={loading} onClick={onLoadMore}>{loading ? "Checking…" : "Check more tools"}</button>}
+    {!complete && <button type="button" className="secondary-action" disabled={loading} onClick={onLoadMore}>{loading ? "Loading…" : "Show more tools"}</button>}
   </>;
 }
 
