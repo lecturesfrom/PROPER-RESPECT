@@ -62,8 +62,9 @@
   .item select { width: 100%; }
   .use, .line { grid-column: 1 / -1; }
 }
-/* A long list keeps its save button in reach. It rests in its own place once the end of the list is on screen. */
-.save { position: sticky; z-index: 2; bottom: 0; margin-inline: calc(-1 * var(--panel-inset, 0px)); padding: .75rem var(--panel-inset, 0px) calc(.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel); }
+/* A long list keeps its save button in reach. It rests in its own place once the end of the list is on screen,
+   and above the line that says the connection is gone while that line shows. */
+.save { position: sticky; z-index: 2; bottom: var(--connection-notice-height, 0px); margin-inline: calc(-1 * var(--panel-inset, 0px)); padding: .75rem var(--panel-inset, 0px) calc(.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel); }
 .save button { flex: 1 1 auto; max-width: 28rem; }
 /* Tabbing down the list brings each field up above that button, not behind it. */
-.item input, .item select, .item button { scroll-margin-bottom: 7rem; }
+.item input, .item select, .item button { scroll-margin-bottom: calc(7rem + var(--connection-notice-height, 0px)); }

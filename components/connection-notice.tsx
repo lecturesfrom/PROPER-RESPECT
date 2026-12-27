@@ -6,6 +6,15 @@ import { useConvex } from "convex/react";
 import { CONNECTION_GRACE_MS, connectionNotice, type Connection } from "@/src/client/connection-notice";
 import styles from "./connection-notice.module.css";
 
+/** How tall the line is, for whatever else sits at the foot of the screen to rest above it. */
+const HEIGHT = "--connection-notice-height";
+function shareHeight(line: HTMLElement) {
+  const root = document.documentElement.style;
+  const watching = new ResizeObserver(() => root.setProperty(HEIGHT, `${line.offsetHeight}px`));
+  watching.observe(line);
+  return () => { watching.disconnect(); root.removeProperty(HEIGHT); };
+}
+
 /**
  * A line at the foot of the screen while someone signed in has no connection, so a save that waits doesn't look stuck.
  * Someone signed out has nothing to save yet: their list stays in the tab whatever the connection does.
@@ -37,5 +46,5 @@ export function ConnectionNotice() {
   }, [convex, isSignedIn]);
   if (!isSignedIn) return null;
   // The region is always there, so a screen reader hears the words when they arrive.
-  return <p role="status" className={notice ? styles.notice : styles.quiet}>{notice}</p>;
+  return <p role="status" ref={notice ? shareHeight : undefined} className={notice ? styles.notice : styles.quiet}>{notice}</p>;
 }

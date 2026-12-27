@@ -241,6 +241,14 @@ test("someone who loses their connection is told what happens to what they save,
   await connection({ isWebSocketConnected: false });
   await expect(notice).toHaveCount(0);
   await expect(notice).toHaveText("No connection. Everything you saved is safe. Anything you save now waits in this tab until you're back online.");
+  // A long list's save button rests above the line, where it can still be pressed.
+  const builder = visit.page.getByRole("region", { name: "Build your stack" });
+  await builder.getByRole("combobox", { name: "Search products" }).fill("Notion, Figma, Slack, Zoom, Canva");
+  await visit.page.keyboard.press("Enter");
+  await builder.getByRole("textbox", { name: "I use it to, for Notion (optional)" }).focus();
+  const save = await builder.getByRole("button", { name: "Save 5 tools privately" }).boundingBox(), line = await notice.boundingBox();
+  expect(save!.y + save!.height).toBeLessThanOrEqual(line!.y);
+  await builder.getByRole("button", { name: "Save 5 tools privately" }).click({ trial: true });
   await connection({ inflightMutations: 1 });
   await expect(notice).toContainText("Your last change is waiting in this tab");
   await readable(visit.page);
