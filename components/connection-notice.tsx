@@ -8,7 +8,8 @@ import styles from "./connection-notice.module.css";
 
 /** How tall the line is, for whatever else sits at the foot of the screen to rest above it. */
 const HEIGHT = "--connection-notice-height";
-function shareHeight(line: HTMLElement) {
+function shareHeight(line: HTMLElement | null) {
+  if (!line) return undefined;
   const root = document.documentElement.style;
   const watching = new ResizeObserver(() => root.setProperty(HEIGHT, `${line.offsetHeight}px`));
   watching.observe(line);
