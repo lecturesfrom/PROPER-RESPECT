@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getToolPage, type ToolGroup, type ToolPageData } from "@/src/data/search";
+import { getToolPage, getToolsOnSamePages, type ToolGroup, type ToolPageData } from "@/src/data/search";
 import { SHOW_PAST_USERS, TOOL_CURSOR_MAX } from "@/src/domain/search-listing";
 import { ToolMark } from "@/components/tool-mark";
 import { directoryEntry } from "@/src/domain/product-directory";
@@ -51,7 +51,7 @@ function People({ id, title, note, group, more }: {
     {note && <p className={styles.note}>{note}</p>}
     <ul className={styles.list}>{group.people.map(person => <li key={person.handle}>
         <Link href={`/${person.handle}`}><span className={styles.name}>{person.displayName}</span><span className={styles.meta}>@{person.handle} · {person.levelLabel}</span>
-          {person.line && <span className={styles.said}>{person.line}</span>}</Link>
+          {person.line && <span className={styles.said} dir="auto">{person.line}</span>}</Link>
     </li>)}</ul>
     {more && <Link className={styles.more} href={more.href}>{more.label}</Link>}
   </section>;
@@ -60,7 +60,7 @@ function People({ id, title, note, group, more }: {
 export default async function ToolPage({ params, searchParams }: ToolPageProps) {
   const { slug } = await params;
   const cursors = await readCursors(searchParams);
-  const tool = await getToolPage(slug, cursors);
+  const [tool, alongside] = await Promise.all([getToolPage(slug, cursors), getToolsOnSamePages(slug)]);
   if (!tool) notFound();
   return (
     <main className={styles.page}>
@@ -75,6 +75,10 @@ export default async function ToolPage({ params, searchParams }: ToolPageProps) 
         {SHOW_PAST_USERS && tool.before.people.length > 0 && <People id="used-before" title="Used before" note="Past tools count. These people stopped, paused or tried it."
           group={tool.before} more={tool.before.nextAfter ? { href: moreHref(tool.slug, { ...cursors, beforeAfter: tool.before.nextAfter }), label: "More people who used it before" } : undefined} />}
       </div>
+      {alongside.length > 0 && <section className={styles.alongside} aria-labelledby="also-on-their-pages">
+        <h2 id="also-on-their-pages">Also on their pages</h2>
+        <ul>{alongside.map(other => <li key={other.slug}><Link href={`/tools/${other.slug}`}><ToolMark name={other.name} slug={other.slug} domain={directoryEntry(other.slug)?.domain} />{other.name}</Link></li>)}</ul>
+      </section>}
     </main>
   );
 }

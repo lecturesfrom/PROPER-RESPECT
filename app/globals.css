@@ -1142,8 +1142,9 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
   flex: 1 1 min-content;
 }
 
+/* Words stay whole and the title takes a line of its own first; only a word longer than the card itself is broken. */
 .product-card .card-title :is(h2, .eyebrow, .card-sample-tag) {
-  overflow-wrap: normal;
+  overflow-wrap: break-word;
 }
 
 .card-back-topline h2 {
@@ -1491,7 +1492,8 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
 .onboarding-shell {
   margin: 0 auto;
   max-width: 88rem;
-  padding: clamp(2rem, 5vw, 5rem);
+  /* The space around things gives way before the words do when someone's text is set large. */
+  padding: clamp(min(2rem, 8.4vw), 5vw, 5rem);
 }
 
 .onboarding-intro {
@@ -1521,13 +1523,14 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
   background: var(--panel);
   border: 1px solid var(--ink);
   margin-bottom: 1rem;
-  padding: clamp(1.25rem, 3vw, 2.5rem);
+  overflow-wrap: break-word;
+  padding: clamp(min(1.25rem, 5.2vw), 3vw, 2.5rem);
 }
 
 .onboarding-panel > h2 {
   font-family: var(--homepage-sans), Arial, sans-serif;
   text-transform: uppercase;
-  font-size: clamp(2rem, 4vw, 3.5rem);
+  font-size: clamp(min(2rem, 11vw), 4vw, 3.5rem);
   font-weight: 400;
   letter-spacing: -0.04em;
   margin: 0 0 0.5rem;
@@ -1553,6 +1556,8 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
 .fold-panel { padding-block: .5rem 1rem; }
 /* What the last save or refusal said stays on screen wherever on this long page it was pressed. */
 .collection-message { position: sticky; inset-block-start: .5rem; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block: 0 1rem; padding: .6rem .75rem; background: var(--paper); border: 3px solid var(--ink); }
+/* A field reached with the keyboard comes to rest below that message, not behind it. */
+.onboarding-shell:has(> .collection-message) :is(a, button, input, select, textarea) { scroll-margin-block-start: 6rem; }
 .collection-message .message { margin: 0; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
 .collection-message .secondary-action { padding: .5rem .9rem; }
 .collection-add h2 { font: 900 2rem var(--homepage-sans), Arial, sans-serif; margin-bottom: .5rem; }
@@ -1613,6 +1618,10 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
 .review-field select {
   background: var(--input);
   border: 1px solid var(--line);
+  /* A phone zooms the whole page in on a field whose type is smaller than this. */
+  font-size: 1rem;
+  font-weight: 400;
+  min-width: 0;
   padding: 0.8rem;
 }
 
@@ -1715,7 +1724,7 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
   }
 
   .form-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .form-grid .full {
@@ -1828,10 +1837,11 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
 .site-footer-brand .site-wordmark img { width: 48px; }
 .site-footer-brand > p { font-stretch: 62%; font-size: clamp(2.6rem, 5vw, 4.5rem); font-weight: 900; line-height: .9; text-transform: uppercase; margin: 1.5rem 0 0; }
 .site-footer-navigation { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
-.site-footer-group h2 { font-size: .9rem; font-weight: 800; margin: 0 0 1rem; }
+.site-footer-group h2 { font-size: .9rem; font-weight: 800; margin: 0 0 .4rem; }
 .site-footer-group ul { list-style: none; padding: 0; margin: 0; }
-.site-footer-group li { margin: 0 0 1rem; }
-.site-footer-group a { text-underline-offset: .2em; }
+/* The gap between links belongs to the links, so a thumb has all of it to land on. */
+.site-footer-group li { margin: 0; }
+.site-footer-group a { display: inline-block; padding-block: .6rem; text-underline-offset: .2em; }
 .site-footer-bottom { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .6rem 1.5rem; border-top: 1px solid var(--line); margin-top: 3rem; padding-top: 1.2rem; }
 .origins-shell { max-width: 70rem; min-height: 55vh; padding: clamp(3rem, 8vw, 7rem) clamp(1.25rem, 4vw, 5rem); }
 .origins-shell .eyebrow { color: var(--respect-red); }
@@ -1927,6 +1937,8 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
 .site-theme { order: 3; }
 .theme-selector { display: flex; align-items: center; gap: .5rem; font: 600 .8rem/1.5 var(--homepage-sans), Arial, sans-serif; }
 .theme-selector select { min-height: 44px; max-width: 100%; padding: .5rem .35rem; background: var(--panel); color: var(--ink); border: 1px solid var(--control-line); border-radius: 0; cursor: pointer; }
+/* A phone zooms the page in on a menu whose type is smaller than this. */
+@media (pointer: coarse) { .theme-selector select { font-size: 1rem; } }
 .theme-selector select:focus-visible { outline: 3px solid var(--respect-red); outline-offset: 3px; }
 input, textarea, select { accent-color: var(--respect-red); }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }

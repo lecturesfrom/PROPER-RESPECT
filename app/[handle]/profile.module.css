@@ -32,6 +32,8 @@
 .common a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .common strong { font-size: 1.25rem; font-weight: 800; }
 .common small { color: var(--secondary); font-size: .95rem; }
+/* A handle moves to the next line whole, rather than breaking at its hyphen. */
+.common small { display: inline-block; }
 .commonTools { --tool-mark: 1.6rem; display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .85rem; }
 .commonTools > span { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; }
 

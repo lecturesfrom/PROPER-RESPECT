@@ -2,7 +2,7 @@ import { fetchQuery } from "convex/nextjs";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { handleSchema } from "@/src/domain/handle";
-import { bySortName, commonPages, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_PEOPLE_PAGE, searchWords, type CommonPage, type SearchListing } from "@/src/domain/search-listing";
+import { bySortName, commonPages, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_PEOPLE_PAGE, searchWords, toolsAlongside, type CommonPage, type SearchListing, type ToolLink } from "@/src/domain/search-listing";
 import { getServerEnv } from "@/src/env";
 import { e2eSearchProfiles } from "./e2e-search-profiles";
 
@@ -22,6 +22,7 @@ const personSchema = z.object({ handle: linkName, displayName: z.string().min(1)
 const personRowSchema = personSchema.extend({ tools: z.array(z.string().min(1)).catch([]) });
 const toolSchema = z.object({ slug: linkName, name: z.string().min(1), peopleNow: z.number().int().nonnegative(), peopleBefore: z.number().int().nonnegative() });
 const toolPersonSchema = personSchema.extend({ levelLabel: z.string().min(1), line: z.string().min(1).optional() });
+const toolLinkSchema = z.object({ slug: linkName, name: z.string().min(1) });
 const commonPageSchema = personSchema.extend({ tools: z.array(z.string().min(1)).min(1) });
 
 function kept<T>(schema: z.ZodType<T, unknown>, rows: readonly unknown[]): T[] {
@@ -149,6 +150,17 @@ export async function getPagesInCommon(handle: string): Promise<CommonPage[]> {
     return kept(commonPageSchema, await fetchQuery(api.publicProfiles.pagesInCommon, { handle }, { url }));
   } catch {
     // An older backend, or a failed read: the page shows without this list.
+    return [];
+  }
+}
+
+/** Other tools on the pages that list this one. Empty when there are none, or when search can't be read. */
+export async function getToolsOnSamePages(slug: string): Promise<ToolLink[]> {
+  if (fixtureMode()) return toolsAlongside(slug, fixtureListings().filter(({ cards }) => cards.some(card => card.productSlug === slug)).flatMap(({ cards }) => cards));
+  try {
+    return kept(toolLinkSchema, await fetchQuery(api.publicProfiles.toolsOnSamePages, { slug }, convexUrl()));
+  } catch {
+    // An older backend, or a failed read: the tool page shows without this list.
     return [];
   }
 }

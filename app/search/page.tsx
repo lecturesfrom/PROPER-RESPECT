@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SearchTabs, type SearchTab } from "@/components/search-tabs";
 import { ToolMark } from "@/components/tool-mark";
-import { directoryEntry } from "@/src/domain/product-directory";
+import { directoryEntry, directoryNamed } from "@/src/domain/product-directory";
 import { searchPeople, searchQueryProblem, searchTools } from "@/src/data/search";
 import { publicPathMetadata } from "@/src/server/public-site";
 import { moreResultsText, searchPageDescription, searchPageTitle, toolCountsText } from "@/src/server/search-copy";
@@ -27,10 +27,16 @@ export async function generateMetadata({ searchParams }: SearchPageProps): Promi
 type People = Awaited<ReturnType<typeof searchPeople>>;
 type Tools = Awaited<ReturnType<typeof searchTools>>;
 
+function PersonTool({ name }: { name: string }) {
+  // Search holds the name alone. One the directory knows shows its own mark, any other its letter.
+  const entry = directoryNamed(name);
+  return <span><ToolMark name={name} slug={entry?.slug} domain={entry?.domain} />{name}</span>;
+}
+
 function PeopleList({ people }: Pick<People, "people">) {
   return <ul className={styles.list}>{people.map(person => <li key={person.handle}>
     <Link href={`/${person.handle}`}><span className={styles.name}>{person.displayName}</span><span className={styles.meta}>@{person.handle}</span>
-      {person.tools.length > 0 && <span className={styles.runs}>{person.tools.join(", ")}</span>}</Link>
+      {person.tools.length > 0 && <span className={styles.uses}>{person.tools.map(tool => <PersonTool key={tool} name={tool} />)}</span>}</Link>
   </li>)}</ul>;
 }
 

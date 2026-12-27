@@ -224,3 +224,21 @@ export function commonPages(handle: string, rows: readonly CommonRow[]): CommonP
     .sort((a, b) => b.length - a.length || bySortName(a[0], b[0])).slice(0, COMMON_PAGES_SHOWN)
     .map(held => ({ handle: held[0].handle, displayName: held[0].displayName, tools: held.map(row => row.productName) }));
 }
+
+/** The most other tools a tool page leads to. */
+export const TOOLS_ALONGSIDE_SHOWN = 12;
+/** How many people on a tool page are looked at to find them, and how many tools are read for each. */
+export const ALONGSIDE_PEOPLE_READ = 24;
+export const ALONGSIDE_TOOLS_READ = 40;
+
+export type ToolLink = { slug: string; name: string };
+
+/** The other tools on the same people's pages: the ones most of them list first, then A to Z. A person counts once per tool. */
+export function toolsAlongside(productSlug: string, rows: readonly { productSlug: string; productName: string }[]): ToolLink[] {
+  const tools = rows.filter(row => row.productSlug !== productSlug).reduce((bySlug, row) => {
+    const held = bySlug.get(row.productSlug);
+    return bySlug.set(row.productSlug, { slug: row.productSlug, name: held?.name ?? row.productName, people: (held?.people ?? 0) + 1 });
+  }, new Map<string, ToolLink & { people: number }>());
+  return [...tools.values()].sort((a, b) => b.people - a.people || a.name.localeCompare(b.name, "en"))
+    .slice(0, TOOLS_ALONGSIDE_SHOWN).map(({ slug, name }) => ({ slug, name }));
+}

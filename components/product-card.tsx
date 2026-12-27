@@ -25,7 +25,7 @@ import { activityHeadline, cadenceEnd, FRONT_ARTIFACT_LIMIT, normalizeSeries } f
 import { productUseLabels } from "@/src/domain/product-uses";
 import { creditHref, creditText, listedCredit } from "@/src/domain/props-credit";
 import { ownerLine } from "@/src/domain/system-lines";
-import { toolColor } from "@/src/domain/tool-color";
+import { toolColor, toolInitials } from "@/src/domain/tool-color";
 import { reportHref } from "@/src/domain/report-link";
 import { listedToolSlug } from "@/src/domain/search-listing";
 import { privateUsageCardSchema, type PrivateUsageCard } from "@/src/domain/private-usage-card";
@@ -664,12 +664,7 @@ export function ProductCard({
   const logo = deferBrandAssets ? { ...chosenLogo, url: undefined } : chosenLogo;
   const wordmark = logo.layout === "wordmark";
   const markFailed = (url: string) => setFailedLogoUrls(urls => urls.includes(url) ? urls : [...urls, url]);
-  const mark = card.product.name
-    .split(/\s+/)
-    .map((word) => word[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const mark = toolInitials(card.product.name, 2);
 
   // Focus follows the turn. A card in view stays where the visitor pressed it; one whose top is above the screen (Details pressed
   // at its foot) brings its back's top into view, and closing brings Details back into view.
@@ -762,8 +757,8 @@ export function ProductCard({
           </a>{disclosure && <span className="card-link-disclosure">{disclosure}</span>}</div>}
         </div>
 
-        {headlineText && <p className="card-headline" data-length={headlineLength(headlineText)}><HeadlineText text={headlineText} accent={brandPreview ? undefined : headlineAccent} colour={accentColour} /></p>}
-        {reason && <p className="card-reason">{reason}</p>}
+        {headlineText && <p className="card-headline" dir="auto" data-length={headlineLength(headlineText)}><HeadlineText text={headlineText} accent={brandPreview ? undefined : headlineAccent} colour={accentColour} /></p>}
+        {reason && <p className="card-reason" dir="auto">{reason}</p>}
         {!!useLabels.length && <div className="card-uses-block">
           <p className="card-uses-lead">{pastUse ? "I used it to" : "I use it to"}</p>
           <ul className="card-uses" aria-label={pastUse ? "What I used it for" : "What I use it for"}>{useLabels.map(label => <li key={label}>{label}</li>)}</ul>

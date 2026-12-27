@@ -88,7 +88,7 @@ export function ShareAllStep({ identityClaimed, basis, profileUrl, onSetUpIdenti
   const liveUrl = isHttpUrl(resolvedUrl) ? resolvedUrl : null;
 
   return <section id="share-all" className={styles.share} aria-labelledby="share-all-title" tabIndex={-1}>
-    <h3 id="share-all-title">Share your tools</h3>
+    <h3 id="share-all-title" className="visually-hidden">Share your tools</h3>
     <p>See your page the way visitors will, then publish it. Nothing goes public before that.</p>
     {state.step === "needsHandle" && (identityClaimed === null
       ? <p>We couldn&apos;t check your page address. Reload before sharing.</p>

@@ -1,4 +1,4 @@
-.builder { --panel-inset: clamp(1.25rem, 3vw, 2.5rem); scroll-margin-top: 1rem; }
+.builder { --panel-inset: clamp(min(1.25rem, 5.2vw), 3vw, 2.5rem); scroll-margin-top: 1rem; }
 .lede { max-width: 48rem; line-height: 1.5; }
 .controls { border: 0; margin: 0; padding: 0; min-width: 0; }
 .hint { font-size: .875rem; line-height: 1.6; color: var(--secondary); margin: 0; }
@@ -23,7 +23,7 @@
 .typed input { min-width: 0; width: 100%; box-sizing: border-box; color: var(--ink); }
 
 .trayTitle { margin-block: 2rem .75rem; font: 800 1.4rem var(--homepage-sans), Arial, sans-serif; }
-.tray { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.tray { container-type: inline-size; list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .item { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(9.5rem, auto) auto; align-items: center; gap: .5rem 1rem; padding-block: .75rem; border-bottom: 1px solid var(--line); }
 .itemName { display: grid; gap: .15rem; min-width: 0; overflow-wrap: anywhere; }
 .itemName small { color: var(--secondary); font-size: .8rem; }
@@ -42,7 +42,6 @@
 .error { color: var(--respect-red); font-weight: 700; }
 
 .share { margin-block: 1.5rem; padding-block: 1.5rem; border-block: 2px solid var(--ink); scroll-margin-top: 1rem; }
-.share > h3 { margin: 0 0 .5rem; font: 800 1.7rem var(--homepage-sans), Arial, sans-serif; }
 .share > p { max-width: 48rem; line-height: 1.5; }
 .share:focus-visible { outline: 3px solid var(--respect-red); outline-offset: 4px; }
 .addLines { display: grid; gap: .75rem; justify-items: start; margin-block: 1rem; padding: 1rem; border: 1px solid currentColor; }
@@ -61,6 +60,13 @@
   .choice { grid-column: 1 / -1; grid-row: 2; }
   .item select { width: 100%; }
   .use, .line { grid-column: 1 / -1; }
+}
+/* On the narrowest screens, or with large text, a name gets the whole line instead of one letter at a time. */
+@container (max-width: 15rem) {
+  .item { grid-template-columns: auto minmax(0, 1fr); }
+  .choice { grid-row: auto; }
+  .remove { grid-column: 1 / -1; justify-self: start; padding-inline: 0; }
+  .use { grid-template-columns: minmax(0, 1fr); }
 }
 /* A long list keeps its save button in reach. It rests in its own place once the end of the list is on screen,
    and above the line that says the connection is gone while that line shows. */
