@@ -277,7 +277,10 @@ type ListedCardValue = Omit<Doc<"listedCards">, "_id" | "_creationTime">;
 type ToolChange = { productSlug: string; productName?: string; searchText?: string; now: number; before: number };
 
 function sameRow<T extends object>(held: T, wanted: Partial<T>) {
-  return Object.entries(wanted).every(([key, value]) => held[key as keyof T] === value);
+  return Object.entries(wanted).every(([key, value]) => {
+    const before = held[key as keyof T];
+    return before === value || (Array.isArray(value) && JSON.stringify(before) === JSON.stringify(value));
+  });
 }
 
 async function changeToolCounts(ctx: MutationCtx, change: ToolChange) {
@@ -376,7 +379,9 @@ export const searchPeople = query({
       ? await ctx.db.query("listedPages").withSearchIndex("search_people", search => search.search("searchText", term)).take(SEARCH_RESULTS_MAX + 1)
       : await ctx.db.query("listedPages").withIndex("by_sort_name").take(SEARCH_RESULTS_MAX + 1);
     const people = rows.slice(0, SEARCH_RESULTS_MAX).sort(bySortName);
-    return { people: await Promise.all(people.map(async ({ handle, displayName }) => {
+    return { people: await Promise.all(people.map(async ({ handle, displayName, tools }) => {
+      if (tools) return { handle, displayName, tools };
+      // A row written before its page's tools were kept with it: name the ones search holds for the page.
       const cards = await ctx.db.query("listedCards").withIndex("by_handle", q => q.eq("handle", handle)).take(PERSON_TOOLS_READ);
       return { handle, displayName, tools: personTools(cards) };
     })), more: rows.length > SEARCH_RESULTS_MAX };

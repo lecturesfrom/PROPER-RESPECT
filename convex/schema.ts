@@ -466,6 +466,8 @@ export default defineSchema({
     displayName: v.string(),
     sortName: v.string(),
     searchText: v.string(),
+    // The first few tools a visitor sees on the page, named in search. Absent on a row written before this field.
+    tools: v.optional(v.array(v.string())),
   })
     .index("by_handle", ["handle"])
     .index("by_sort_name", ["sortName"])

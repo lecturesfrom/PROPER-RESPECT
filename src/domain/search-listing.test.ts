@@ -15,7 +15,7 @@ describe("the search listing rule", () => {
     expect(LISTED_BY_DEFAULT).toBe(true);
     expect(SHOW_PAST_USERS).toBe(true);
     expect(searchListing(profile([card("clay")]), undefined)).toEqual({
-      page: { handle: "synthetic-sam", displayName: "Synthetic Sam", sortName: "synthetic sam synthetic-sam", searchText: "synthetic-sam synthetic sam Synthetic Sam" },
+      page: { handle: "synthetic-sam", displayName: "Synthetic Sam", sortName: "synthetic sam synthetic-sam", searchText: "synthetic-sam synthetic sam Synthetic Sam", tools: ["Clay"] },
       cards: [{ productSlug: "clay", productName: "Clay", searchText: "Clay clay", usedBefore: false, levelLabel: "Using" }],
     });
   });
@@ -123,7 +123,7 @@ describe("the search listing rule", () => {
 
   it("never makes an email address searchable: an email-like name lists as the handle", () => {
     const listing = searchListing(profile([card("clay")], { displayName: "sam@example.com" }), true);
-    expect(listing?.page).toEqual({ handle: "synthetic-sam", displayName: "synthetic-sam", sortName: "synthetic-sam synthetic-sam", searchText: "synthetic-sam synthetic sam synthetic-sam" });
+    expect(listing?.page).toEqual({ handle: "synthetic-sam", displayName: "synthetic-sam", sortName: "synthetic-sam synthetic-sam", searchText: "synthetic-sam synthetic sam synthetic-sam", tools: ["Clay"] });
     expect(JSON.stringify(listing)).not.toContain("example.com");
   });
 

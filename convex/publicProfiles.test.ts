@@ -330,6 +330,21 @@ test("publishing lists only the page's published cards: a draft, a private card,
   expect(await f.t.query(api.publicProfiles.listedToolSlugs, { handle: "synthetic-sam" })).toEqual(["clay", "github"]);
 });
 
+test("search names a person's tools in their page's order after a republish, and a row from before that field still names some", async () => {
+  const f = await searchFixture();
+  const clay = await f.addProp(f.sam, f.clay);
+  const github = await f.addProp(f.sam, f.github);
+  const sam = f.as("synthetic-sam");
+  const tools = async () => (await f.t.query(api.publicProfiles.searchPeople, { q: "sam" })).people[0].tools;
+  await f.publish(sam, [[clay, true], [github, true]]);
+  expect(await tools()).toEqual(["Clay", "GitHub"]);
+  // A card published again on its own moves to the end of the page.
+  await f.publish(sam, [[clay, true]]);
+  expect(await tools()).toEqual(["GitHub", "Clay"]);
+  await f.t.run(async ctx => { for (const page of await ctx.db.query("listedPages").collect()) await ctx.db.patch(page._id, { tools: undefined }); });
+  expect(await tools()).toEqual(["Clay", "GitHub"]);
+});
+
 test("a republish replaces the page's rows, and unpublishing a card or every card removes them", async () => {
   const f = await searchFixture();
   const clay = await f.addProp(f.sam, f.clay);

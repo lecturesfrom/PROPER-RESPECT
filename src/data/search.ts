@@ -2,7 +2,7 @@ import { fetchQuery } from "convex/nextjs";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { handleSchema } from "@/src/domain/handle";
-import { bySortName, personTools, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_PEOPLE_PAGE, type SearchListing } from "@/src/domain/search-listing";
+import { bySortName, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_PEOPLE_PAGE, type SearchListing } from "@/src/domain/search-listing";
 import { getServerEnv } from "@/src/env";
 import { e2eSearchProfiles } from "./e2e-search-profiles";
 
@@ -70,7 +70,7 @@ export async function searchPeople(q: string): Promise<{ people: SearchPersonRow
   const term = q.trim();
   if (fixtureMode()) {
     const found = fixtureListings().filter(({ page }) => !term || matches(page.searchText, term)).sort((a, b) => bySortName(a.page, b.page));
-    return { people: found.slice(0, SEARCH_RESULTS_MAX).map(({ page, cards }) => ({ handle: page.handle, displayName: page.displayName, tools: personTools(cards) })), more: found.length > SEARCH_RESULTS_MAX };
+    return { people: found.slice(0, SEARCH_RESULTS_MAX).map(({ page }) => ({ handle: page.handle, displayName: page.displayName, tools: page.tools })), more: found.length > SEARCH_RESULTS_MAX };
   }
   const result = await fetchQuery(api.publicProfiles.searchPeople, { q: term }, convexUrl());
   return { people: kept(personRowSchema, result.people), more: result.more };
