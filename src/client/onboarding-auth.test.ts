@@ -191,7 +191,7 @@ test("private collection and simple owner-described product entry precede option
   expect(html).toContain("Preview sharing");
   expect(html).not.toContain("Publish selected cards");
   expect(html).not.toContain('name="primaryMetric"');
-  expect(html).toContain("Files are not parsed or unpacked automatically");
+  expect(html).toContain("Nothing is read out of it for you");
   expect(html).toMatch(/accept="[^"]*\.json,[^"]*\.xlsx,[^"]*\.zip"[^>]*name="evidence"/);
   expect(html).toContain('<option value="Devin">Devin (cloud)</option>');
   expect(html).toContain('<option>Devin Desktop</option>');
