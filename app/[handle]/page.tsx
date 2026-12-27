@@ -66,7 +66,8 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
           <p className={styles.counts}>{shelfCounts(shelves)}</p>
           <PageTools cards={[...shelves.now, ...shelves.before]} />
           {profile.cards.length > 0 && <div className={styles.share}>
-            <ShareLinks url={new URL(`/${profile.handle}`, publicSiteOrigin()).href} text={`${profile.displayName}: every tool they use, and used before.`} copyLabel="Copy link to this page" />
+            <p>Share this page</p>
+            <ShareLinks url={new URL(`/${profile.handle}`, publicSiteOrigin()).href} text={`${profile.displayName}: every tool they use, and used before.`} />
           </div>}
         </div>
 

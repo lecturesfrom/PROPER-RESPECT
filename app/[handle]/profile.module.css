@@ -14,15 +14,17 @@
 .tools a:hover { border-color: var(--ink); }
 .tools a:focus-visible, .links a:focus-visible, .joinLinks a:focus-visible, .foot a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 .share { margin-top: 1.25rem; }
+.share > p { margin: 0 0 .5rem; font-weight: 700; color: var(--secondary); }
 
 .shelf + .shelf { margin-top: clamp(2.5rem, 6vw, 5rem); }
 .shelfTitle { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 1rem; padding-top: .9rem; border-top: 3px solid var(--ink); font-family: var(--homepage-sans), Arial, sans-serif; font-size: clamp(1.8rem, 4vw, 2.8rem); font-stretch: 62%; font-weight: 900; line-height: 1; text-transform: uppercase; }
 .shelfTitle span { color: var(--respect-red); }
+.shelf :global(.card-grid) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
 .card { min-width: 0; scroll-margin-top: 1rem; }
 .card:target { outline: 4px solid var(--focus-ring); outline-offset: 5px; }
 
 /* Black on the brand's yellow in both themes, as the share image is. */
-.join { margin-top: clamp(2rem, 6vw, 5rem); padding: clamp(2rem, 6vw, 5rem) clamp(1.25rem, 4vw, 5rem); background: #ffe600; color: #000; }
+.join { padding: clamp(2rem, 6vw, 5rem) clamp(1.25rem, 4vw, 5rem); background: #ffe600; color: #000; }
 .join h2 { margin: 0; font-family: var(--homepage-sans), Arial, sans-serif; font-size: clamp(2.4rem, 7vw, 5.5rem); font-stretch: 62%; font-weight: 900; line-height: .9; text-transform: uppercase; }
 .join p { max-width: 34rem; margin: 1rem 0 0; font-size: 1.15rem; font-weight: 600; line-height: 1.45; }
 .joinLinks { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
@@ -34,6 +36,6 @@
 .foot a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: inherit; text-underline-offset: .22em; }
 
 @media (max-width: 640px) {
-  .tools { flex-wrap: nowrap; margin-inline: calc(-1 * clamp(1.25rem, 4vw, 5rem)); padding: .35rem clamp(1.25rem, 4vw, 5rem); overflow-x: auto; scrollbar-width: none; }
+  .tools { flex-wrap: nowrap; margin-inline: calc(-1 * clamp(1rem, 4vw, 4rem)); padding: .35rem clamp(1rem, 4vw, 4rem); overflow-x: auto; scrollbar-width: none; }
   .tools li { flex: 0 0 auto; }
 }

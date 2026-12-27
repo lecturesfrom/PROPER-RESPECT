@@ -105,7 +105,7 @@ for (const width of [DESKTOP_WIDTH, PHONE_WIDTH]) test(`a page shows what they u
   await expect(page.getByText("2 tools in use", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Using now 2" }).getByRole("article")).toHaveCount(2);
   await expect(page.getByRole("region", { name: /Used before/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Copy link to this page" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy link", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Share on LinkedIn (opens in a new tab)" })).toHaveAttribute("href", /public\.example%2Fkeegan/);
   await expect(page.getByRole("link", { name: "See what other people run" })).toHaveAttribute("href", "/search");
   await page.goto("/synthetic-ria");

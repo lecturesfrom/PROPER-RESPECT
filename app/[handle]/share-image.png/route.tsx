@@ -25,7 +25,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ han
         <span>PROPER RESPECT</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column" }}>
-        <div style={{ display: "flex", fontSize: nameSize, lineHeight: 0.95, letterSpacing: -3, maxHeight: nameSize * 2, overflow: "hidden", wordBreak: "break-word" }}>{name.toUpperCase()}</div>
+        <div style={{ display: "flex", fontSize: nameSize, lineHeight: 0.95, letterSpacing: -3, maxHeight: nameSize * (nameSize === 64 ? 3 : 2), overflow: "hidden", wordBreak: "break-word" }}>{name.toUpperCase()}</div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 32 }}>
           {tools.map((tool, index) => <div key={index} style={{ display: "flex", maxWidth: 700, overflow: "hidden", background: "#000000", color: "#ffe600", padding: "8px 18px", fontSize: 30 }}>{tool}</div>)}
           {more > 0 && tools.length > 0 && <div style={{ display: "flex", border: "3px solid #000000", padding: "5px 15px", fontSize: 30 }}>{`+${more}`}</div>}
