@@ -13,7 +13,7 @@ import {
 } from "@clerk/nextjs";
 import { useAction, useConvex, useConvexAuth, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionArgs } from "convex/server";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { api } from "@/convex/_generated/api";
@@ -35,7 +35,7 @@ import { CollectionIntake, OwnerCollection } from "./owner-collection";
 import { Fold } from "./fold";
 import { SetupSteps } from "./setup-steps";
 import { PageLive } from "./page-live";
-import { openRelationship } from "@/src/client/relationship-location";
+import { openRelationship, relationshipFromHash, subscribeRelationship } from "@/src/client/relationship-location";
 import { MailboxManagement } from "./mailbox-management";
 import { prepareCollectionBrands, type BrandPreparationItem } from "@/src/client/product-brand-preparation";
 import { SharingPreview } from "./sharing-preview";
@@ -422,6 +422,16 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
     </div>);
   }
 
+  // With one tool open the page is about that tool: the steps, the list and the sharing are a link back, not a scroll past.
+  const openTool = useSyncExternalStore(subscribeRelationship, relationshipFromHash, () => "") !== "";
+  const toolWasOpen = useRef(false);
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    // A link out of the tool names a part that was hidden when the browser looked for it, so it is brought into view here.
+    if (toolWasOpen.current && !openTool && id) document.getElementById(id)?.scrollIntoView({ block: "start" });
+    toolWasOpen.current = openTool;
+  }, [openTool]);
+
   if (!state) return <main className="onboarding-shell">
     {setupFailed ? <>
       <p role="alert">We could not prepare your private collection. Retry account setup to continue. Nothing has been published.</p>
@@ -470,7 +480,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
   };
 
   return (
-    <main className="onboarding-shell">
+    <main className="onboarding-shell" data-one-tool={openTool && state.privateInventoryAvailable ? "" : undefined}>
       <div className="onboarding-intro">
         <div>
           <p className="onboarding-kicker">PROPER RESPECT / YOUR COLLECTION</p>
@@ -487,8 +497,8 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
       {message && <div className="collection-message"><p className="message" role="status">{message}</p><button type="button" className="secondary-action" onClick={() => setMessage("")}>Close</button></div>}
       <StackPicker mode={{ kind: "signed-in", held: heldSlugs }} />
       {state.privateInventoryAvailable && <Walkthrough {...whole} linesRequest={linesRequest} onPreview={() => setSharePreviewRequest(count => count + 1)} />}
-      {state.brandEnrichmentAvailable && <CollectionBrandPreparation key={state.user._id} propIds={[...new Map(state.cards.filter(card => card.product).map(card => [card.prop.productId, card.prop._id])).values()]} />}
       {state.privateInventoryAvailable ? <OwnerCollection brandEnrichmentAvailable={Boolean(state.brandEnrichmentAvailable)} /> : <p role="status">Your collection is temporarily unavailable. Existing evidence remains unchanged.</p>}
+      {state.brandEnrichmentAvailable && <CollectionBrandPreparation key={state.user._id} propIds={[...new Map(state.cards.filter(card => card.product).map(card => [card.prop.productId, card.prop._id])).values()]} />}
       <AddProductForm onAdd={addManualProduct} onAdded={(propId, status) => { if (status === undefined) openRelationship(propId); }} />
 
       <section className="onboarding-panel collection-identity" id="collection-profile" aria-labelledby="collection-profile-title">

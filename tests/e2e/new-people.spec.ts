@@ -232,3 +232,36 @@ test("someone with a connected mailbox is told to disconnect it first, and nothi
   expect(visit.errors).toEqual([]);
   await visit.close();
 });
+
+test("someone who finishes each tool's sentence on their list goes from picking to a live page with nothing else to fill in", async ({ browser }) => {
+  const visit = await arrive(browser, SIZES[0], { person: { id: "user_quick", email: "quick@example.com", fullName: "Ines Duarte" }, handle: "ines", publicName: "Ines Duarte", tools: [] });
+  const { page } = visit;
+  await page.goto(COLLECTION);
+  const builder = page.getByRole("region", { name: "Build your stack" });
+  await builder.getByRole("combobox", { name: "Search products" }).fill("Clay, Quillwright");
+  await page.keyboard.press("Enter");
+  await builder.getByRole("textbox", { name: "I use it to, for Clay (optional)" }).fill("Find people");
+  await expect(builder.getByText("Its card says: I use Clay most weeks to find people.")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(builder.getByRole("textbox", { name: "I use it to, for Quillwright (optional)" })).toBeFocused();
+  await page.keyboard.type("I write everything in it");
+  await readable(page);
+  // The words come back with the list after signing in.
+  await builder.getByRole("button", { name: "Sign in to save 2 tools" }).click();
+  await expect(builder.getByRole("textbox", { name: "I use it to, for Clay (optional)" })).toHaveValue("Find people");
+  await builder.getByRole("button", { name: "Save 2 tools privately" }).click();
+  await expect(builder.getByRole("link", { name: "Next: share your page" })).toBeFocused();
+  await expect(page.getByRole("region", { name: "Go through your tools" })).toHaveCount(0);
+  await chooseAddress(visit, undefined);
+  const share = page.getByRole("region", { name: "Share your tools" });
+  await share.getByRole("button", { name: "Preview your page" }).click();
+  await expect(share.getByRole("status").first()).toHaveText("Preview ready. 2 cards will be shared.");
+  await share.getByLabel(APPROVAL).check();
+  await share.getByRole("button", { name: "Publish this preview" }).click();
+  await expect(share.getByRole("status").first()).toHaveText("Shared 2 tools. Your public page is live.");
+  await page.goto(`${SITE}/ines`);
+  await expect(page.getByText("I use Clay most weeks to find people.")).toBeVisible();
+  await expect(page.getByText("I write everything in it.")).toBeVisible();
+  expect(visit.errors).toEqual([]);
+  await visit.close();
+});

@@ -163,14 +163,14 @@ for (const width of [320, 390, 1280]) test(`grouped private records fit and swit
   const github = page.locator('section[aria-label="GitHub in your collection"]');
   const copilot = page.locator('section[aria-label="Copilot in your collection"]');
   const selector = github.getByRole("combobox", { name: "Record to inspect for GitHub", exact: true });
-  const note = github.getByRole("textbox", { name: "Explanation or workflow (optional)", exact: true });
+  const note = github.getByRole("textbox", { name: "A longer note (optional)", exact: true });
   const assertInspected = async (id: string, topLine: string, headline: string, savedNote: string) => {
     await expect(selector).toHaveValue(id);
     await expect(github.locator(".product-card")).toHaveCount(1);
     await expect(github.locator(".card-title .eyebrow")).toHaveText(topLine);
     await expect(github.locator(".card-headline")).toHaveText(headline);
     if (!await note.isVisible()) await github.getByText("Manage relationship and context", { exact: true }).click();
-    await expect(github.getByRole("combobox", { name: "How it fits", exact: true })).toHaveValue("");
+    await expect(github.getByRole("combobox", { name: "How you use it", exact: true })).toHaveValue("");
     await expect(note).toHaveValue(savedNote);
     await expect(page.locator("#save-count")).toHaveText("0");
   };

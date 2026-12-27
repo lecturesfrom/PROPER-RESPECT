@@ -86,7 +86,7 @@ test("a signed-out Clerk session leads with the stack builder and keeps the usag
   auth.clerkSignedIn = false;
   const html = render();
   expect(html).toContain("<h1>Start your collection</h1>");
-  expect(html).toContain("Sign in to save 0 tools</button>");
+  expect(html).toContain("Sign in to save your list</button>");
   expect(html).toContain("Already have usage data?</h2>");
   expect(html).toContain(">Sign in</button>");
   expect(auth.protectedQuery).not.toHaveBeenCalled();

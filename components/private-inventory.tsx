@@ -31,14 +31,22 @@ export type InventoryEvidence = FunctionReturnType<typeof api.inventory.evidence
 type SaveInput = FunctionArgs<typeof api.inventory.save>;
 type SaveResult = FunctionReturnType<typeof api.inventory.save>;
 
+type HistoryEvent = FunctionReturnType<typeof api.inventory.history>["page"][number];
+
+/** One save in plain words: what the level became, and the go-to mark when it moved. */
+export function changeSummary({ before, after }: { before: Pick<HistoryEvent["before"], "confirmed" | "status" | "level" | "goTo">; after: Pick<HistoryEvent["after"], "status" | "level" | "goTo"> }): string {
+  const was = cardStatusLabel(before), is = cardStatusLabel(after);
+  const level = !before.confirmed ? `Saved as ${is}` : was === is ? "Edited" : `${was} to ${is}`;
+  if (Boolean(before.goTo) === Boolean(after.goTo)) return level;
+  return `${level} · ${after.goTo ? "made a go-to" : "no longer a go-to"}`;
+}
+
 function History({ propId }: { propId: Id<"props"> }) {
   const { results, status, loadMore } = usePaginatedQuery(api.inventory.history, { propId }, { initialNumItems: 10 });
   return <div>
-    <p>Owner decisions, recorded when saved. Earlier unknown dates remain unknown.</p>
     <ol>{results.map(event => <li key={event._id}>
       <time dateTime={event.recordedAt}>{new Date(event.recordedAt).toLocaleString()}</time>
-      {` · ${event.before.confirmed ? cardStatusLabel(event.before) : "Discovery"} → ${cardStatusLabel(event.after)}`}
-      {event.after.goTo ? " · designated go-to" : " · not designated go-to"}
+      {` · ${changeSummary(event)}`}
       {event.before.activityEvidenceId && !event.after.activityEvidenceId && " · supporting snapshot removed"}
       {event.after.activityEvidenceId && event.after.activityEvidenceId !== event.before.activityEvidenceId && " · supporting snapshot selected"}
       {event.after.headline && <p>{event.after.headline}</p>}
@@ -46,7 +54,7 @@ function History({ propId }: { propId: Id<"props"> }) {
       {event.after.supportingUrl && <a href={event.after.supportingUrl} target="_blank" rel="noreferrer">Selected work sample or workflow ↗</a>}
     </li>)}</ol>
     {status === "CanLoadMore" && <button type="button" className="secondary-action" onClick={() => loadMore(10)}>Earlier decisions</button>}
-    {status === "Exhausted" && !results.length && <p>No private relationship decisions saved yet.</p>}
+    {status === "Exhausted" && !results.length && <p>Nothing saved yet.</p>}
   </div>;
 }
 
@@ -70,7 +78,7 @@ function UsesQuestion({ productName, productSlug, uses, onChange }: { productNam
         {option.label}
       </label>)}
     </div>}
-    <label>Something else<input name="useOther" maxLength={USE_OTHER_MAX} defaultValue={uses?.other ?? ""} /></label>
+    <label>{options.length ? "Something else" : "In a few words"}<input name="useOther" placeholder={options.length ? undefined : "take notes"} maxLength={USE_OTHER_MAX} defaultValue={uses?.other ?? ""} /></label>
   </fieldset>;
 }
 
@@ -91,10 +99,10 @@ function CreditQuestion({ productName, credit }: { productName: string; credit?:
   </fieldset>;
 }
 
-function RelationshipEditor({ item, evidence, onSave, startedAt, onStartDateChange, dateNotice, supportingContext, saveNotice }: {
+function RelationshipEditor({ item, evidence, onSave, startedAt, onStartDateChange, dateNotice, supportingContext, saveNotice, focused }: {
   item: Item; evidence: InventoryEvidence; onSave: (input: SaveInput) => Promise<SaveResult>;
   startedAt: string; onStartDateChange: (value: string) => void; dateNotice: string;
-  supportingContext: ReactNode; saveNotice: string;
+  supportingContext: ReactNode; saveNotice: string; focused: boolean;
 }) {
   const formId = useId();
   const confirmed = isRelationshipConfirmed(item.prop);
@@ -151,8 +159,8 @@ function RelationshipEditor({ item, evidence, onSave, startedAt, onStartDateChan
     void submit(new FormData(event.currentTarget));
   }} className={styles.editor}>
     <fieldset disabled={busy}>
-      <legend>{confirmed ? "Your relationship" : "Confirm this discovery"}</legend>
-      <div className={styles.relationshipChoices}><label>How it fits
+      <legend>{confirmed ? "Your answers" : "Do you use it?"}</legend>
+      <div className={styles.relationshipChoices}><label>How you use it
         <select name="level" value={currentLevel} aria-describedby={`${formId}-level`} onChange={event => setLevelDraft({ version, level: event.target.value })} required>
           <option value="" disabled>{confirmed ? `${cardStatusLabel(item.prop)}: choose how often` : "Choose how often"}</option>
           {RELATIONSHIP_LEVELS.map(level => <option key={level.key} value={level.key} title={level.definition}>{level.label}</option>)}
@@ -160,31 +168,31 @@ function RelationshipEditor({ item, evidence, onSave, startedAt, onStartDateChan
       </label>
       <label className={styles.toggle}><input name="goTo" type="checkbox" defaultChecked={item.prop.goTo ?? false} />One of my go-to tools</label></div>
       <p id={`${formId}-level`} className={styles.hint}>{isRelationshipLevel(currentLevel) ? levelDefinition(currentLevel) : "Pick the level that matches how you use it now."}</p>
-      <p className={styles.hint}>You choose the level and the go-to mark. Activity never sets either. Earlier choices stay in history.</p>
-      <label>What it helps you do (optional)<input name="headline" maxLength={240} value={headline.value} placeholder={help.placeholder}
+      <label>The line on its card (optional)<input name="headline" maxLength={240} value={headline.value} placeholder={help.placeholder}
         aria-describedby={headline.suggested ? `${formId}-suggested` : undefined} onChange={event => setHeadlineDraft({ version, owner: event.target.value })} /></label>
       {headline.suggested && <p id={`${formId}-suggested`} className={styles.hint}>Suggested from your answers. Make it yours before you save.{" "}
         <button type="button" className="secondary-action" onClick={() => setHeadlineDraft({ version, owner: headline.value })}>Use this line</button></p>}
       <UsesQuestion productName={item.product.name} productSlug={item.product.slug} uses={item.prop.uses} onChange={uses => setUsesDraft({ version, uses })} />
       <CreditQuestion productName={item.product.name} credit={item.prop.credit} />
-      <label>Explanation or workflow (optional)<textarea name="note" rows={4} maxLength={4000} defaultValue={confirmed || item.prop.ownerEntered ? item.prop.note : ""} /></label>
+      <label>A longer note (optional)<textarea name="note" rows={4} maxLength={4000} defaultValue={confirmed || item.prop.ownerEntered ? item.prop.note : ""} /></label>
       {item.prop.ownerEntered && !confirmed && item.prop.note && <p className={styles.hint}>The note you entered when adding this product is already filled in. Edit it if needed.</p>}
       <label className={styles.dateField}><span>Started using (optional)</span><input name="startedAt" type="date" aria-label="Started using (optional)" value={startedAt} onChange={event => onStartDateChange(event.target.value)} />
         {startedAt !== (item.prop.startedAt ?? "") && <span className={styles.draftLabel}>Unsaved</span>}
       </label>
       {dateNotice && <p className={styles.dateNotice} role="status">{dateNotice}</p>}
-      <p className={styles.hint}>Leave the date blank when you do not know. Signup dates and capture dates are not first use.</p>
+      <p className={styles.hint}>Leave it blank if you don’t know. The day you signed up isn’t always the day you started.</p>
     </fieldset>
     {message.version === version && message.text && <p role="status">{message.text}</p>}
   </form>
     {supportingContext}
     <div className={styles.saveBoundary}>
       <button className={`primary-action ${styles.save}`} form={formId} type="submit" disabled={busy}>{busy ? "Saving…" : confirmed ? "Save privately" : "Confirm and save privately"}</button>
-      <p>Your public profile will not change.</p>
+      <p>Saving is private. Your page changes when you share.</p>
       {saveNotice && <p className={styles.saveNotice} role="status">{saveNotice}</p>}
+      {saveNotice && focused && <a className="secondary-action" href="#share-all">Go to sharing</a>}
     </div>
     <details key={`extras:${version}`} className={styles.extraFields}>
-      <summary>Work sample and supporting snapshot (optional)</summary>
+      <summary>Show your work (optional)</summary>
       <fieldset disabled={busy} onInvalid={event => { const details = event.currentTarget.closest("details"); if (details) details.open = true; }}>
       <label>Work sample or workflow link (optional)<input form={formId} name="supportingUrl" type="url" defaultValue={item.prop.supportingUrl ?? ""} placeholder="https://…" /></label>
       <p className={styles.hint}>Stays private unless you choose, when you review sharing, to show it on the back of your public card with a label like “See how I use it”.</p>
@@ -260,17 +268,17 @@ function RelationshipDetails({ item, evidence, selectedEvidence, hasMoreEvidence
     setSaving(true);
     try {
       const result = await onSave(input);
-      setSaveNotice("Saved privately. Your public profile has not changed.");
+      setSaveNotice("Saved privately. Your page shows it once you share.");
       setDateDraft(current => current && { ...current, notice: "" });
       return result;
     } finally { setSaving(false); }
   }
   const sources = [...new Map([...(selectedEvidence ? [selectedEvidence] : []), ...evidence].map(source => [source.id, source])).values()];
   const supportingContext = <aside className={styles.evidencePanel} aria-label={`Evidence for ${item.product.name}`}>
-      <h3>Evidence and limitations</h3>
+      <h3>Where it comes from</h3>
       {deleteNotice && <p role="status">{deleteNotice}</p>}
       {item.prop.activityEvidenceId && !sources.some(source => source.id === item.prop.activityEvidenceId) && <p>The original for your saved supporting snapshot is unavailable. You can keep or remove the saved preview.</p>}
-      {sources.length === 0 && <p>{hasMoreEvidence ? "No available sources in the loaded evidence pages. More sources may be available below." : "No retained source is attached. Your explanation is an owner statement."}</p>}
+      {sources.length === 0 && <p>{hasMoreEvidence ? "No available sources in the loaded evidence pages. More sources may be available below." : "Nothing is connected or uploaded for this tool, so its card goes on your word."}</p>}
       {sources.map(source => <div className={styles.source} key={source.id}>
         <strong>{source.sourceLabel}</strong>
         {source.uploadedFile && <p>Original file: {source.uploadedFile.filename ?? "Filename unavailable"} · {source.uploadedFile.mimeType ?? "Format unavailable"} · {source.uploadedFile.byteSize === undefined ? "Size unavailable" : `${source.uploadedFile.byteSize.toLocaleString()} bytes`}. Retained privately; contents have not been parsed or authenticated. {source.uploadedFile.attribution === "VERIFIED_OWNER_SESSION" ? "Uploaded through your verified owner session; authorship and product usage are not verified." : "Legacy upload: stored account ownership is known, but the original uploader is unverified."}</p>}
@@ -288,16 +296,15 @@ function RelationshipDetails({ item, evidence, selectedEvidence, hasMoreEvidence
           onDeleted={() => setDeleteNotice(`Deleted the original from ${source.sourceLabel}. Your saved relationship and any published card are unchanged.`)} />}
       </div>)}
       {hasMoreEvidence && <button type="button" className="secondary-action" disabled={loadingMoreEvidence} onClick={onLoadMoreEvidence}>{loadingMoreEvidence ? "Loading retained sources…" : "Load more retained sources"}</button>}
-      {renderEvidence && <details className={styles.claims}><summary>Inspect extracted claims and correct evidence</summary>{renderEvidence(item, { onUseStartDate: useStartDate, disabled: saving })}</details>}
+      {renderEvidence && <details className={styles.claims}><summary>See what was found, and correct it</summary>{renderEvidence(item, { onUseStartDate: useStartDate, disabled: saving })}</details>}
     </aside>;
   return <div className={focused ? `${styles.relationshipColumns} ${styles.focusedColumns}` : styles.relationshipColumns}>
       <RelationshipEditor item={item} evidence={sources} onSave={save}
         startedAt={currentDraft?.value ?? item.prop.startedAt ?? ""} dateNotice={currentDraft?.notice ?? ""}
         onStartDateChange={value => setDateDraft({ value, version, notice: "" })}
-        supportingContext={supportingContext} saveNotice={saveNotice} />
+        supportingContext={supportingContext} saveNotice={saveNotice} focused={focused} />
     <div className={styles.savedDecisions}>
-      <h3>Saved decisions</h3>
-      {renderHistory?.(item)}
+      <details><summary>What you changed, and when</summary>{renderHistory?.(item)}</details>
     </div>
   </div>;
 }
@@ -314,7 +321,7 @@ export function InventoryDetails({ item, onSave, brandEnrichmentAvailable, focus
     onDeleteEvidence={evidenceId => deleteEvidence({ evidenceId })}
     renderEvidence={(current, controls) => <PrivateEvidencePanel propId={current.prop._id} productName={current.product.name} productSlug={current.product.slug} {...controls} />}
     renderHistory={current => <History propId={current.prop._id} />} />
-    {brandEnrichmentAvailable && <details className={styles.brand}><summary>Product appearance</summary><p>Retained logos, fonts, and brand styling describe the product. They do not establish your relationship with it.</p><ProductBrandControls propId={item.prop._id} /></details>}
+    {brandEnrichmentAvailable && <details className={styles.brand}><summary>Logo and colors</summary><p>These come from the product, and say nothing about how you use it.</p><ProductBrandControls propId={item.prop._id} /></details>}
   </>;
 }
 
@@ -333,7 +340,7 @@ function InventoryCard({ item, index, expandedActivity = false }: { item: Item; 
 export function SavedRelationshipPreview({ item, initiallyOpen = false }: { item: Item; initiallyOpen?: boolean }) {
   const [open, setOpen] = useState(initiallyOpen);
   return <details open={open} className={styles.savedPreview} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>Preview saved card and usage</summary>
+    <summary>Preview its card</summary>
     {open && <AccountEvidence propId={item.prop._id} productSlug={item.product.slug}>{(evidence, progress) => <>
       <InventoryCard item={{ ...item, associatedAccountEvidence: evidence }} index={0} expandedActivity />
       {progress}

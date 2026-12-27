@@ -110,3 +110,11 @@ test("a list stored before levels restores: Testing keeps its level, the others 
   ]);
   expect(serializePendingStack(restored)).toBe('{"version":2,"picks":[{"kind":"directory","slug":"firecrawl","status":"TESTING","level":"TESTING"},{"kind":"directory","slug":"clay","status":"ARCHIVED"},{"kind":"typed","name":"Field Notes","website":"field-notes.example","status":"ACTIVE"}]}');
 });
+
+test("what each tool does for them rides across sign-in with the list", () => {
+  const listed = trayReducer(emptyTray, { type: "addEntry", entry: clay, held: [] });
+  const filled = trayReducer(listed, { type: "setUse", key: listed.items[0].key, use: "build lists" });
+  const picks = parsePendingStack(serializePendingStack(filled));
+  expect(picks).toEqual([{ kind: "directory", slug: "clay", status: "ACTIVE", level: "WEEKLY", use: "build lists" }]);
+  expect(restorablePicks(picks, directory)[0]).toMatchObject({ kind: "directory", level: "WEEKLY", use: "build lists" });
+});

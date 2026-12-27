@@ -147,7 +147,7 @@ function ToolScreen({ item, progress, onDone, onLeave }: {
         </Checkbox>
         {option.label}
       </label>)}
-      <label className={styles.field}>Something else<input maxLength={USE_OTHER_MAX} value={answer.useOther} onChange={event => change({ useOther: event.target.value })} /></label>
+      <label className={styles.field}>{options.length ? "Something else" : "In a few words"}<input placeholder={options.length ? undefined : "take notes"} maxLength={USE_OTHER_MAX} value={answer.useOther} onChange={event => change({ useOther: event.target.value })} /></label>
     </fieldset>}
 
     {fields.asksSince && <label className={styles.field}>Since (optional)

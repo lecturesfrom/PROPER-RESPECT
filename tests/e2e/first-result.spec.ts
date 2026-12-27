@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { expect, test } from "@playwright/test";
-import { openFolds } from "./folds";
+import { leaveTool, openFolds } from "./folds";
 
 let fixtureHtml: string;
 test.beforeAll(async () => {
@@ -97,11 +97,14 @@ for (const width of [1280, 390]) test(`exact first result survives malformed upl
   await expect(result).toContainText("1 Oct 2026 to 5 Oct 2026");
   await expect(result.locator("time[datetime='2026-10-01']").first()).toHaveText("1 Oct 2026");
   await expect(page.locator("#collection-profile").getByLabel("Handle", { exact: true })).toHaveValue("");
+  await leaveTool(page);
   await openFolds(page);
   await expect(page.getByRole("button", { name: "Preview sharing", exact: true })).toBeDisabled();
+  await page.goBack();
   await result.screenshot({ path: testInfo.outputPath(`first-result-exact-${width}.png`) });
   await page.reload();
   await expect(result.getByText(shownExact, { exact: true })).toBeVisible();
+  await leaveTool(page);
   await openFolds(page);
   await page.getByRole("button", { name: "Another tool", exact: true }).click();
   await expect(first.getByRole("heading", { name: "Import another product’s measurements", exact: true })).toBeFocused();
@@ -119,8 +122,9 @@ for (const width of [1280, 390]) test(`exact first result survives malformed upl
   await result.getByRole("button", { name: "Save measurement choices privately", exact: true }).click();
   await expect.poll(async () => (await state()).measurementCaptures[0].reviewedMeasurementIds.length).toBe(3);
   const relationship = page.getByRole("region", { name: "Fixture Tool", exact: true });
-  await relationship.getByRole("combobox", { name: "How it fits", exact: true }).selectOption("WEEKLY");
+  await relationship.getByRole("combobox", { name: "How you use it", exact: true }).selectOption("WEEKLY");
   await relationship.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
+  await leaveTool(page);
   await page.getByRole("link", { name: "Pick your page address", exact: true }).click();
   const identity = page.locator("#collection-profile");
   await identity.getByLabel("Handle", { exact: true }).fill("synthetic-owner");
@@ -166,6 +170,7 @@ for (const source of ["claude-code", "codex"] as const) test(`native ${source} i
     await expect(result.getByText("0", { exact: true }).first()).toBeVisible();
     await expect(result.getByText("Unknown", { exact: true }).first()).toBeVisible();
   }
+  await leaveTool(page);
   await openFolds(page);
   await expect(page.getByRole("button", { name: "Preview sharing", exact: true })).toBeDisabled();
 });
@@ -187,6 +192,7 @@ test("GitHub response opens the returned relationship and its exact private coun
   await expect(result).toContainText("1 Jan 2026 to 6 Oct 2026");
   await expect(result.locator("time[datetime='2026-01-01']").first()).toHaveText("1 Jan 2026");
   await expect(result.getByRole("button", { name: "Confirm and save privately", exact: true })).toBeVisible();
+  await leaveTool(page);
   await openFolds(page);
   await expect(page.getByRole("button", { name: "Preview sharing", exact: true })).toBeDisabled();
 });

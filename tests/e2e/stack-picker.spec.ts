@@ -127,6 +127,11 @@ async function noAxeViolations(browserPage: Page) {
   await builder.getByRole("button", { name: "Remove Supabase" }).click();
   await builder.getByRole("combobox", { name: "How you use Clay" }).selectOption("TESTING");
   await expect(builder.getByRole("heading", { name: "Your list (12)" })).toBeVisible();
+  // Finishing a tool's sentence shows the line its card will have; Enter moves to the next tool.
+  await builder.getByRole("textbox", { name: "I use it to, for Exa (optional)" }).fill("Find sources");
+  await expect(builder.getByText("Its card says: I use Exa most weeks to find sources.")).toBeVisible();
+  await browserPage.keyboard.press("Enter");
+  await expect(builder.getByRole("textbox", { name: "I use it to, for Firecrawl (optional)" })).toBeFocused();
   expect(await browserPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await noAxeViolations(browserPage);
   if (screenshots && theme === "light") await builder.screenshot({ path: `${screenshots}/builder-filled-tray-${width}.png`, animations: "disabled" });
@@ -139,7 +144,8 @@ async function noAxeViolations(browserPage: Page) {
   expect(saves[0].args.picks).toEqual([
     ...["claude-code", "cursor", "github"].map(slug => ({ kind: "directory", slug, status: "ACTIVE", level: "WEEKLY" })),
     { kind: "directory", slug: "clay", status: "TESTING", level: "TESTING" },
-    ...["exa", "firecrawl", "spider", "n8n", "cloudflare", "posthog", "figma"].map(slug => ({ kind: "directory", slug, status: "ACTIVE", level: "WEEKLY" })),
+    { kind: "directory", slug: "exa", status: "ACTIVE", level: "WEEKLY", headline: "I use Exa most weeks to find sources." },
+    ...["firecrawl", "spider", "n8n", "cloudflare", "posthog", "figma"].map(slug => ({ kind: "directory", slug, status: "ACTIVE", level: "WEEKLY" })),
     { kind: "typed", name: "Field Notes", status: "ACTIVE", level: "WEEKLY" },
   ]);
   expect(saves[0].args.operationId).toHaveLength(crypto.randomUUID().length);

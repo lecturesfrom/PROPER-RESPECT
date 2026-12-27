@@ -96,9 +96,9 @@ export function RelationshipFocus({ name, label, children }: { name: string; lab
   useEffect(() => { heading.current?.focus(); }, []);
   return <section className={styles.focus} aria-labelledby="relationship-title">
     <a href="#private-collection-title" className="text-link">← Back to my collection</a>
-    <p className="onboarding-kicker">YOUR PRIVATE RELATIONSHIP · {label}</p>
+    <p className="onboarding-kicker">ONLY YOU SEE THIS / {label}</p>
     <h2 ref={heading} tabIndex={-1} id="relationship-title">{name}</h2>
-    <p>Save your understanding of this tool. Your public profile changes only after a separate sharing preview and approval.</p>
+    <p>Change anything and save. Your page shows it once you preview and share again.</p>
     {children}
   </section>;
 }
@@ -106,8 +106,8 @@ export function RelationshipFocus({ name, label, children }: { name: string; lab
 function SelectedRelationship({ propId, brandEnrichmentAvailable }: { propId: string; brandEnrichmentAvailable: boolean }) {
   const item = useQuery(api.inventory.detail, { propId });
   const save = useMutation(api.inventory.save);
-  if (item === undefined) return <ProductCardSkeleton label="Opening your relationship…" log="RELATIONSHIP · LOADING" />;
-  if (item === null) return <div role="status"><p>This relationship is unavailable for this account.</p><a href="#private-collection-title">Back to my collection</a></div>;
+  if (item === undefined) return <ProductCardSkeleton label="Opening your tool…" log="RELATIONSHIP · LOADING" />;
+  if (item === null) return <div role="status"><p>This tool isn’t in your collection.</p><a href="#private-collection-title">Back to my collection</a></div>;
   return <RelationshipFocus name={item.product.name} label={item.prop.confirmedAt || item.prop.visibility !== "DRAFT" ? "Saved tool" : "Needs your decision"}>
     <RelatedRelationships propId={item.prop._id} />
     <PrivateMeasurements propId={item.prop._id} />
@@ -129,9 +129,9 @@ export function CollectionIntake() {
 export function OwnerCollection({ brandEnrichmentAvailable = false, children }: { brandEnrichmentAvailable?: boolean; children?: ReactNode }) {
   const selected = useSyncExternalStore(subscribeRelationship, relationshipFromHash, () => "");
   const inventory = usePaginatedQuery(api.inventory.locator, {}, { initialNumItems: 25 });
-  return <section className={styles.inventory} aria-labelledby="private-collection-title">
+  return <section className={styles.inventory} data-collection aria-labelledby="private-collection-title">
     <h2 id="private-collection-title">My collection</h2>
-    <p>Open a tool to change how you use it, its line, or who put you on it. Only you see this list.</p>
+    {!selected && <p>Open a tool to change how you use it, its line, or who put you on it. Only you see this list.</p>}
     {selected ? <SelectedRelationship key={selected} propId={selected} brandEnrichmentAvailable={brandEnrichmentAvailable} /> : <>
       <RelationshipFinder records={inventory.results} complete={inventory.status === "Exhausted"} loading={inventory.status === "LoadingFirstPage" || inventory.status === "LoadingMore"} onLoadMore={() => inventory.loadMore(25)} />
       {children}

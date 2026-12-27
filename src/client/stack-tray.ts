@@ -1,3 +1,4 @@
+import { suggestedHeadline } from "@/src/domain/suggested-headline";
 import { DEFAULT_STACK_LEVEL, levelStatus, RELATIONSHIP_LEVELS, type RelationshipLevel, type RelationshipStatus } from "@/src/domain/relationship-level";
 
 export type TrayStatus = RelationshipStatus;
@@ -8,7 +9,7 @@ export const TRAY_LEVELS = RELATIONSHIP_LEVELS;
  * What the owner chose for one tool. A level always travels with the status it implies. A list
  * saved before levels existed holds a status alone, so no level is chosen for it until the owner picks one.
  */
-export type TrayChoice = Readonly<{ status: TrayStatus; level?: RelationshipLevel }>;
+export type TrayChoice = Readonly<{ status: TrayStatus; level?: RelationshipLevel; /** What it does for them, in their words. */ use?: string }>;
 
 export function levelChoice(level: RelationshipLevel): TrayChoice {
   return { status: levelStatus(level), level };
@@ -36,7 +37,7 @@ export type TrayItem =
 
 export type TrayAdded = Readonly<{ added: number; alreadySaved: number; alreadyListed: number; overLimit: number; /** Of a list added at once, how many joined by the name typed. */ byName?: number }>;
 
-export type SavedSummary = Readonly<{ saved: number; created: number; confirmed: number; unchanged: number }>;
+export type SavedSummary = Readonly<{ saved: number; created: number; confirmed: number; unchanged: number; /** How many of them were saved with no line. */ withoutLine?: number }>;
 
 export type Tray = Readonly<{
   items: readonly TrayItem[];
@@ -44,21 +45,28 @@ export type Tray = Readonly<{
   saved: SavedSummary | null;
 }>;
 
+/** What the server did with each pick, in the order they were sent. A tool saved before stays as it was. */
+export type SavedResult = Readonly<{ created: number; confirmed: number; unchanged: number; items?: readonly Readonly<{ outcome: string }>[] }>;
+
 export type TrayAction =
   | { type: "addMany"; picks: readonly ListPick[]; held: readonly string[] }
   | { type: "addEntry"; entry: TrayEntry; held: readonly string[] }
   | { type: "addTyped"; name: string; website?: string; resolution: Exclude<TypedResolution, { kind: "refused" }>; held: readonly string[] }
   | { type: "restore"; picks: readonly RestoredPick[]; held: readonly string[] }
   | { type: "setLevel"; key: string; level: RelationshipLevel }
+  | { type: "setUse"; key: string; use: string }
   | { type: "remove"; key: string }
-  | { type: "saved"; result: { created: number; confirmed: number; unchanged: number } };
+  | { type: "saved"; result: SavedResult };
 
 /** One tool from a list typed or pasted all at once: "Notion, Figma, Spotify". */
 export type ListPick = Readonly<{ kind: "directory"; entry: TrayEntry }> | Readonly<{ kind: "typed"; name: string; domain: string }>;
 
 export type StackPick =
-  | { kind: "directory"; slug: string; status: TrayStatus; level?: RelationshipLevel }
-  | { kind: "typed"; name: string; website?: string; status: TrayStatus; level?: RelationshipLevel };
+  | { kind: "directory"; slug: string; status: TrayStatus; level?: RelationshipLevel; use?: string }
+  | { kind: "typed"; name: string; website?: string; status: TrayStatus; level?: RelationshipLevel; use?: string };
+
+/** A pick as the server saves it: the line its owner read on the list in place of the words it was made from. */
+export type SavePick = StackPick extends infer Pick ? Pick extends StackPick ? Omit<Pick, "use"> & { headline?: string } : never : never;
 
 /** A stored pick resolved again against the directory, ready to rejoin the tray with its choice. */
 export type RestoredPick =
@@ -116,7 +124,33 @@ export function pasteList(current: string, start: number, end: number, text: str
 }
 
 function choiceOf(choice: TrayChoice): TrayChoice {
-  return choice.level ? levelChoice(choice.level) : { status: choice.status };
+  return { ...(choice.level ? levelChoice(choice.level) : { status: choice.status }), ...(choice.use?.trim() ? { use: choice.use } : {}) };
+}
+
+/** The longest answer to "I use it to". */
+export const TRAY_USE_MAX = 120;
+/** Someone who writes a whole sentence gets their sentence. https://regex101.com/?regex=%5E%28I%7CMy%7CWe%7COur%29%5Cb&testString=I%20live%20in%20it */
+const OWN_SENTENCE = /^(I|My|We|Our)\b/;
+
+/** What finishes the question on a tool's row: "I use it to", in the tense its level says. */
+export function sentenceStart(item: TrayChoice): string {
+  if (item.level === "TESTING" || item.status === "TESTING") return "I'm testing it to";
+  return item.status === "ARCHIVED" ? "I used it to" : "I use it to";
+}
+
+/** The line a tool's card will show, from their level and their words. Nothing typed, no line. */
+export function trayLine(item: Pick<TrayItem, "name" | "level" | "status" | "use">): string {
+  const words = (item.use ?? "").trim().replace(/\s+/g, " ").replace(/^to(\s+|$)/i, "").replace(/[.\s]+$/, "");
+  if (!words) return "";
+  if (OWN_SENTENCE.test(words)) return `${words}.`;
+  // "Take notes" reads on in the middle of a sentence; "LinkedIn posts" and "SEO" keep their capitals.
+  const [first] = words.split(" ");
+  const rest = first.slice(1);
+  const use = rest === rest.toLowerCase() ? words[0].toLowerCase() + words.slice(1) : words;
+  const written = (uses: string[]) => suggestedHeadline({ productName: item.name, level: item.level, status: item.status, uses });
+  const line = written([use]);
+  // A very long name leaves no room for what they wrote. The card names the tool anyway, so their words stay.
+  return line === written([]) ? `${sentenceStart(item)} ${use}.` : line;
 }
 
 function directoryItem(entry: TrayEntry, choice = levelChoice(DEFAULT_STACK_LEVEL)): TrayItem {
@@ -163,10 +197,17 @@ const handlers: Handlers = {
     ...tray,
     items: tray.items.map(item => item.key === action.key ? { ...item, ...levelChoice(action.level) } : item),
   }),
+  setUse: (tray, action) => ({
+    ...tray,
+    items: tray.items.map(item => item.key === action.key ? { ...item, use: action.use.slice(0, TRAY_USE_MAX) || undefined } : item),
+  }),
   remove: (tray, action) => ({ ...tray, items: tray.items.filter(item => item.key !== action.key), lastAdded: null }),
-  saved: (_tray, action) => ({
+  saved: (tray, { result: { created, confirmed, unchanged, items } }) => ({
     items: [], lastAdded: null,
-    saved: { saved: action.result.created + action.result.confirmed + action.result.unchanged, ...action.result },
+    saved: {
+      saved: created + confirmed + unchanged, created, confirmed, unchanged,
+      withoutLine: tray.items.filter((item, index) => !trayLine(item) && items?.[index]?.outcome !== "UNCHANGED").length,
+    },
   }),
 };
 
@@ -183,10 +224,18 @@ export function trayPicks(tray: Tray): StackPick[] {
   });
 }
 
+export function savePicks(tray: Tray): SavePick[] {
+  const lines = tray.items.map(trayLine);
+  return trayPicks(tray).map((pick, index) => {
+    const { use, ...saved } = pick;
+    return use && lines[index] ? { ...saved, headline: lines[index] } : saved;
+  });
+}
+
 export type SaveAttempt = Readonly<{ body: string; operationId: string }>;
 
 /** A retry of the same picks, in the same order, reuses its operation; any change starts a new one. */
-export function saveAttempt(previous: SaveAttempt | null, picks: readonly StackPick[], newId: () => string): SaveAttempt {
+export function saveAttempt(previous: SaveAttempt | null, picks: readonly SavePick[], newId: () => string): SaveAttempt {
   const body = JSON.stringify(picks);
   return previous?.body === body ? previous : { body, operationId: newId() };
 }
@@ -203,6 +252,7 @@ export function saveButtonLabel(count: number) {
 }
 
 export function signInToSaveLabel(count: number) {
+  if (count === 0) return "Sign in to save your list";
   return `Sign in to save ${count} tool${count === 1 ? "" : "s"}`;
 }
 
@@ -226,11 +276,11 @@ export function addedMessage(added: TrayAdded) {
 }
 
 /**
- * Where "Next" leads after a save. A new or confirmed tool has no line yet, so the walkthrough has it waiting. When the
- * save added nothing, the walkthrough may have nothing to ask and no section on the page, so the next step is sharing.
+ * Where "Next" leads after a save. A tool saved with no line is waiting in the walkthrough. When every tool came with its
+ * line, or the save added nothing, the walkthrough may have nothing to ask and no section on the page, so the next step is sharing.
  */
 export function savedNextStep(summary: SavedSummary): { href: string; label: string } {
-  return summary.created + summary.confirmed > 0
+  return summary.created + summary.confirmed > 0 && summary.withoutLine !== 0
     ? { href: "#walkthrough", label: "Next: go through your tools one at a time" }
-    : { href: "#share-all", label: "Next: share your stack" };
+    : { href: "#share-all", label: "Next: share your page" };
 }
