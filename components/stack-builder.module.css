@@ -30,6 +30,10 @@
 .choice { display: grid; gap: .25rem; min-width: 0; }
 .choice small { color: var(--secondary); font-size: .8rem; line-height: 1.4; }
 .item select { min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--control-line); border-radius: 0; color: var(--ink); background: var(--input); font: inherit; }
+.use { grid-column: 2 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .35rem .75rem; font-weight: 700; }
+.use input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--control-line); border-radius: 0; color: var(--ink); background: var(--input); font: inherit; font-weight: 400; }
+.line { grid-column: 2 / -1; margin: 0; color: var(--secondary); line-height: 1.4; overflow-wrap: anywhere; }
+.line strong { color: var(--ink); }
 .remove { min-height: 44px; padding: .5rem .75rem; border: 1px solid transparent; background: transparent; color: var(--ink); font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; }
 .remove:hover { border-color: var(--ink); }
 
@@ -47,7 +51,7 @@
 .skipped h4 { margin: 0 0 .5rem; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; }
 .skipped ul { margin: 0; padding-inline-start: 1.2rem; line-height: 1.6; }
 
-.search:focus-visible, .item select:focus-visible, .remove:focus-visible, .typed :global(.collection-disclosure):focus-visible, .typed input:focus-visible {
+.search:focus-visible, .item select:focus-visible, .use input:focus-visible, .remove:focus-visible, .typed :global(.collection-disclosure):focus-visible, .typed input:focus-visible {
   outline: 3px solid var(--respect-red);
   outline-offset: 2px;
 }
@@ -56,4 +60,5 @@
   .item { grid-template-columns: auto minmax(0, 1fr) auto; }
   .choice { grid-column: 1 / -1; grid-row: 2; }
   .item select { width: 100%; }
+  .use, .line { grid-column: 1 / -1; }
 }

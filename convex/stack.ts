@@ -23,11 +23,12 @@ export const MAX_STACK_PICKS = 100;
 
 /**
  * A directory pick names a slug and nothing else: name, domain and website come from the directory.
- * A pick may carry the owner's level; its status must be the one the level implies.
+ * A pick may carry the owner's level; its status must be the one the level implies. It may also carry the card's line,
+ * exactly as the owner read it on their list; a tool already in their collection keeps the line it has.
  */
 export const stackPickValidator = v.union(
-  v.object({ kind: v.literal("directory"), slug: v.string(), status: statusValidator, level: v.optional(relationshipLevelValidator) }),
-  v.object({ kind: v.literal("typed"), name: v.string(), website: v.optional(v.string()), status: statusValidator, level: v.optional(relationshipLevelValidator) }),
+  v.object({ kind: v.literal("directory"), slug: v.string(), status: statusValidator, level: v.optional(relationshipLevelValidator), headline: v.optional(v.string()) }),
+  v.object({ kind: v.literal("typed"), name: v.string(), website: v.optional(v.string()), status: statusValidator, level: v.optional(relationshipLevelValidator), headline: v.optional(v.string()) }),
 );
 export type StackPick = Infer<typeof stackPickValidator>;
 
@@ -47,7 +48,8 @@ type Receipt = z.infer<typeof receiptSchema>;
 
 function normalizePick(pick: StackPick): StackPick {
   // A status-only pick hashes as it always did, so earlier receipts still replay.
-  const level = pick.level ? { level: pick.level } : {};
+  const headline = pick.headline?.trim();
+  const level = { ...(pick.level ? { level: pick.level } : {}), ...(headline ? { headline } : {}) };
   if (pick.kind === "directory") return { kind: "directory", slug: pick.slug, status: pick.status, ...level };
   const website = normalizeWebsite(pick.website);
   return { kind: "typed", name: normalizeProductName(pick.name), ...(website ? { website } : {}), status: pick.status, ...level };
@@ -144,7 +146,7 @@ export const saveSelection = mutation({
       const product = resolved[index]!;
       await clearSystemWords(ctx, user._id, product.identity.slug);
       const itemOperationId = `${itemReceiptPrefix(operationId)}${product.identity.slug}`;
-      const edit = parseOrUserError(relationshipEditSchema, { status: pick.status, ...(pick.level ? { level: pick.level } : {}), goTo: false, headline: "", note: "" }, RELATIONSHIP_EDIT_FALLBACK);
+      const edit = parseOrUserError(relationshipEditSchema, { status: pick.status, ...(pick.level ? { level: pick.level } : {}), goTo: false, headline: pick.headline ?? "", note: "" }, RELATIONSHIP_EDIT_FALLBACK);
       const { propId, product: saved, outcome } = await intakeRelationship(ctx, user, {
         resolved: product, edit, note: "", confirmDraft: true,
         operationId: itemOperationId, requestJson: JSON.stringify(pick), now,

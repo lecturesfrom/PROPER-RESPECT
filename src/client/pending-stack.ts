@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { TRAY_LIMIT, TYPED_NAME_MAX, trayPicks, type RestoredPick, type StackPick, type Tray, type TrayChoice, type TrayEntry, type TypedResolution } from "./stack-tray";
+import { TRAY_LIMIT, TRAY_USE_MAX, TYPED_NAME_MAX, trayPicks, type RestoredPick, type StackPick, type Tray, type TrayChoice, type TrayEntry, type TypedResolution } from "./stack-tray";
 import { levelMatchesStatus, relationshipLevelSchema } from "@/src/domain/relationship-level";
 
 /**
  * The list a visitor builds before signing in rides across sign-in in this tab's
  * sessionStorage. Only product picks are stored: directory slugs, typed names and
- * websites, and levels with their statuses. Names and domains are looked up again when the list returns.
+ * websites, levels with their statuses, and what each tool does for them. Names and domains are looked up again when the list returns.
  * Version 1 lists, stored before levels, hold statuses alone and still restore.
  */
 export const PENDING_STACK_KEY = "proper-respect:pending-stack:v1";
@@ -16,12 +16,12 @@ const SLUG_MAX = 80;
 const JSON_ESCAPE_MAX = 6;
 const PICK_OVERHEAD = 100;
 // The largest list the builder can write: a full tray of typed picks at their longest, every character escaped.
-export const PENDING_STACK_MAX_CHARS = PICK_OVERHEAD + TRAY_LIMIT * (PICK_OVERHEAD + JSON_ESCAPE_MAX * (TYPED_NAME_MAX + PENDING_WEBSITE_MAX));
+export const PENDING_STACK_MAX_CHARS = PICK_OVERHEAD + TRAY_LIMIT * (PICK_OVERHEAD + JSON_ESCAPE_MAX * (TYPED_NAME_MAX + PENDING_WEBSITE_MAX + TRAY_USE_MAX));
 
 const status = z.enum(["ACTIVE", "TESTING", "ARCHIVED"]);
 const directoryPick = z.object({ kind: z.literal("directory"), slug: z.string().min(1).max(SLUG_MAX), status }).strict();
 const typedPick = z.object({ kind: z.literal("typed"), name: z.string().min(1).max(TYPED_NAME_MAX), website: z.string().max(PENDING_WEBSITE_MAX).optional(), status }).strict();
-const level = { level: relationshipLevelSchema.optional() };
+const level = { level: relationshipLevelSchema.optional(), use: z.string().max(TRAY_USE_MAX).optional() };
 const pendingStackSchema = z.union([
   z.object({ version: z.literal(1), picks: z.array(z.discriminatedUnion("kind", [directoryPick, typedPick])).max(TRAY_LIMIT) }).strict(),
   z.object({ version: z.literal(2), picks: z.array(z.discriminatedUnion("kind", [directoryPick.extend(level), typedPick.extend(level)])
@@ -30,8 +30,9 @@ const pendingStackSchema = z.union([
 
 // Testing is the one status that names exactly one level; the others leave the level for the owner to choose.
 function restoredChoice(pick: StackPick): TrayChoice {
-  if (pick.level) return { status: pick.status, level: pick.level };
-  return pick.status === "TESTING" ? { status: "TESTING", level: "TESTING" } : { status: pick.status };
+  const use = pick.use ? { use: pick.use } : {};
+  if (pick.level) return { status: pick.status, level: pick.level, ...use };
+  return pick.status === "TESTING" ? { status: "TESTING", level: "TESTING", ...use } : { status: pick.status, ...use };
 }
 
 export type PendingDirectory = Readonly<{

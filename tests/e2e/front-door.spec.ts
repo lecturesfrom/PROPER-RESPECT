@@ -89,7 +89,7 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Start your collection");
   const builder = page.getByRole("region", { name: "Build your stack" });
   const status = builder.getByRole("status");
-  await expect(builder.getByRole("button", { name: "Sign in to save 0 tools" })).toBeDisabled();
+  await expect(builder.getByRole("button", { name: "Sign in to save your list" })).toBeDisabled();
 
   const search = builder.getByRole("combobox", { name: "Search products" });
   await search.fill(TWELVE);

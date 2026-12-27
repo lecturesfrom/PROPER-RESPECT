@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addedMessage, directoryNote, emptyTray, listedNames, pasteList, TRAY_LEVELS, nextActiveOption, resolveTypedWhenReady, saveAttempt, saveButtonLabel, savedMessage, savedNextStep, TRAY_LIMIT, TYPED_NAME_MAX, trayPicks, trayReducer, type Tray, type TrayEntry } from "./stack-tray";
+import { addedMessage, directoryNote, emptyTray, listedNames, pasteList, TRAY_LEVELS, nextActiveOption, resolveTypedWhenReady, saveAttempt, saveButtonLabel, savedMessage, savedNextStep, TRAY_LIMIT, TYPED_NAME_MAX, levelChoice, savePicks, sentenceStart, TRAY_USE_MAX, trayLine, trayPicks, trayReducer, type Tray, type TrayChoice, type TrayEntry } from "./stack-tray";
 import { resolveListedName, resolveTypedPick } from "./typed-pick";
 
 const windsurf: TrayEntry = { slug: "windsurf", name: "Windsurf", domain: "windsurf.com" };
@@ -127,7 +127,7 @@ test("the tray holds at most the server's limit and says how many it left out", 
 
 test("saving empties the tray and reports what the server did", () => {
   const tray = trayReducer(trayReducer(emptyTray, { type: "addEntry", entry: clay, held: [] }), { type: "saved", result: { created: CREATED, confirmed: 1, unchanged: 1 } });
-  expect(tray).toEqual({ items: [], lastAdded: null, saved: { saved: SAVED, created: CREATED, confirmed: 1, unchanged: 1 } });
+  expect(tray).toEqual({ items: [], lastAdded: null, saved: { saved: SAVED, created: CREATED, confirmed: 1, unchanged: 1, withoutLine: 1 } });
   expect(savedMessage(tray.saved!)).toBe("Saved 5 tools privately. This save made nothing public. 1 discovery was confirmed. 1 already in your collection was left as it is, public or private.");
   expect(trayReducer(tray, { type: "addEntry", entry: firecrawl, held: [] }).saved).toBeNull();
 });
@@ -199,7 +199,36 @@ test("after a save the next step is the walkthrough when a tool was added, and s
   expect(savedNextStep({ saved: 2, created: 1, confirmed: 0, unchanged: 1 })).toEqual({ href: "#walkthrough", label: "Next: go through your tools one at a time" });
   expect(savedNextStep({ saved: 1, created: 0, confirmed: 1, unchanged: 0 })).toEqual({ href: "#walkthrough", label: "Next: go through your tools one at a time" });
   // Nothing new: the walkthrough may have nothing waiting and no section on the page, so the link goes to sharing.
-  expect(savedNextStep({ saved: 2, created: 0, confirmed: 0, unchanged: 2 })).toEqual({ href: "#share-all", label: "Next: share your stack" });
+  expect(savedNextStep({ saved: 2, created: 0, confirmed: 0, unchanged: 2 })).toEqual({ href: "#share-all", label: "Next: share your page" });
+  // Every tool came with its line, so there is nothing to go through.
+  expect(savedNextStep({ saved: 2, created: 2, confirmed: 0, unchanged: 0, withoutLine: 0 })).toEqual({ href: "#share-all", label: "Next: share your page" });
+  expect(savedNextStep({ saved: 2, created: 2, confirmed: 0, unchanged: 0, withoutLine: 1 }).href).toBe("#walkthrough");
+});
+
+test("finishing the sentence on a tool's row writes its card's line, in the tense of its level", () => {
+  const line = (use: string, choice: TrayChoice = levelChoice("DAILY")) => trayLine({ name: "Notion", ...choice, use });
+  expect(line("take notes")).toBe("I use Notion daily to take notes.");
+  expect(line("  to Take  notes. ")).toBe("I use Notion daily to take notes.");
+  expect(line("SEO briefs")).toBe("I use Notion daily to SEO briefs.");
+  expect(line("plan trips", levelChoice("STOPPED"))).toBe("I don't use Notion anymore, but I used it to plan trips.");
+  expect(line("plan trips", levelChoice("TESTING"))).toBe("I'm testing Notion to plan trips.");
+  expect(line("I live in it")).toBe("I live in it.");
+  expect([line(""), line("  "), line("to "), line(".")]).toEqual(["", "", "", ""]);
+  expect([levelChoice("WEEKLY"), levelChoice("PAUSED"), levelChoice("TESTING"), { status: "ARCHIVED" } as const].map(sentenceStart)).toEqual(["I use it to", "I used it to", "I'm testing it to", "I used it to"]);
+});
+
+test("a save sends the line that was on screen and never the words it was made from; a blank one sends none", () => {
+  const listed = [clay, slack].reduce((tray, entry) => trayReducer(tray, { type: "addEntry", entry, held: [] }), emptyTray);
+  const [first, second] = listed.items;
+  const filled = trayReducer(trayReducer(listed, { type: "setUse", key: first.key, use: "build lists" }), { type: "setUse", key: second.key, use: "   " });
+  expect(savePicks(filled)).toEqual([
+    { kind: "directory", slug: "clay", status: "ACTIVE", level: "WEEKLY", headline: "I use Clay most weeks to build lists." },
+    { kind: "directory", slug: "slack", status: "ACTIVE", level: "WEEKLY" },
+  ]);
+  // Changing the level keeps the words and rewrites the line around them.
+  expect(savePicks(trayReducer(filled, { type: "setLevel", key: first.key, level: "STOPPED" }))[0].headline).toBe("I don't use Clay anymore, but I used it to build lists.");
+  expect(trayReducer(filled, { type: "saved", result: { created: 2, confirmed: 0, unchanged: 0 } }).saved?.withoutLine).toBe(1);
+  expect(trayReducer(listed, { type: "setUse", key: first.key, use: "x".repeat(TRAY_USE_MAX + 5) }).items[0].use).toHaveLength(TRAY_USE_MAX);
 });
 
 test("a typed or pasted list is split into its names once each, and one name is not a list", () => {

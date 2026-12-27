@@ -8,8 +8,9 @@ import { SignInButton } from "@clerk/nextjs";
 import { makeFunctionReference } from "convex/server";
 import type { SaveSelectionResult } from "@/convex/stack";
 import {
-  addedMessage, emptyTray, directoryNote, LIST_TEXT_MAX, LIST_TOO_LONG, listedNames, nextActiveOption, pasteList, resolveTypedWhenReady, saveAttempt, saveButtonLabel, savedMessage, savedNextStep, signInToSaveLabel, TRAY_LEVELS, TYPED_NAME_MAX, trayPicks, trayReducer,
-  type DirectoryLoad, type SaveAttempt, type StackPick, type TrayEntry, type TypedResolution,
+  addedMessage, emptyTray, directoryNote, LIST_TEXT_MAX, LIST_TOO_LONG, listedNames, nextActiveOption, pasteList, resolveTypedWhenReady, saveAttempt, saveButtonLabel, savedMessage, savedNextStep, signInToSaveLabel, TRAY_LEVELS, TYPED_NAME_MAX, savePicks, trayReducer,
+  type DirectoryLoad, type SaveAttempt, type SavePick, type TrayEntry, type TypedResolution,
+  trayLine, TRAY_USE_MAX, sentenceStart,
 } from "@/src/client/stack-tray";
 import { levelDefinition, statusFallbackLabel, type RelationshipLevel } from "@/src/domain/relationship-level";
 import { readPendingStack, restorablePicks, writePendingStack } from "@/src/client/pending-stack";
@@ -19,7 +20,7 @@ import { errorMessage } from "@/src/domain/user-error";
 import { ToolMark } from "./tool-mark";
 
 type DirectoryModule = typeof import("@/src/domain/product-directory") & typeof import("@/src/client/typed-pick");
-type SaveArgs = { operationId: string; picks: StackPick[] };
+type SaveArgs = { operationId: string; picks: SavePick[] };
 type SaveResult = Pick<SaveSelectionResult, "created" | "confirmed" | "unchanged">;
 
 // convex/_generated/api is regenerated only against a deployment, so this names the function directly.
@@ -225,8 +226,16 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
     search.current?.focus();
   }
 
+  // Enter moves down the list, so a whole list can be filled in without leaving the keyboard.
+  function nextUse(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    const inputs = [...event.currentTarget.closest("ul")!.querySelectorAll<HTMLInputElement>("[data-use]")];
+    (inputs[inputs.indexOf(event.currentTarget) + 1] ?? saveButton.current)?.focus();
+  }
+
   async function saveTray(onSave: (args: SaveArgs) => Promise<SaveResult>) {
-    const picks = trayPicks(tray);
+    const picks = savePicks(tray);
     attempt.current = saveAttempt(attempt.current, picks, () => crypto.randomUUID());
     setSaving(true);
     setError("");
@@ -290,9 +299,11 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
 
       {(tray.items.length > 0 || !signedIn) && <h3 className={styles.trayTitle} id={`${ids}-tray`}>Your list ({tray.items.length})</h3>}
       {tray.items.length === 0 && !signedIn && <p className={styles.hint}>Nothing picked yet.</p>}
+      {tray.items.length > 0 && <p className={styles.hint}>Finish the sentence for each one and its card is ready. Leave any blank and come back to it.</p>}
       {tray.items.length > 0 && <ul className={styles.tray} aria-labelledby={`${ids}-tray`}>
         {tray.items.map((item, index) => {
           const definition = item.level ? levelDefinition(item.level) : "Choose how often you use it.";
+          const line = trayLine(item);
           return <li key={item.key} className={styles.item}>
           <ToolMark name={item.name} {...(item.kind === "directory" ? { slug: item.slug, domain: item.domain } : {})} />
           <span className={styles.itemName}><strong>{item.name}</strong><small>{item.kind === "directory" ? item.domain : (item.website ?? "Added by name")}</small></span>
@@ -306,6 +317,11 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
           </span>
           <button type="button" className={styles.remove} aria-label={`Remove ${item.name}`}
             onClick={() => { dispatch({ type: "remove", key: item.key }); search.current?.focus(); }}>Remove</button>
+          <label className={styles.use}><span>{sentenceStart(item)}</span>
+            <input data-use value={item.use ?? ""} maxLength={TRAY_USE_MAX} placeholder={index === 0 ? "take notes" : ""} autoComplete="off" enterKeyHint="next"
+              aria-label={`${sentenceStart(item)}, for ${item.name} (optional)`} aria-describedby={line ? `${ids}-line-${index}` : undefined}
+              onChange={event => dispatch({ type: "setUse", key: item.key, use: event.target.value })} onKeyDown={nextUse} /></label>
+          {line && <p id={`${ids}-line-${index}`} className={styles.line}>Its card says: <strong>{line}</strong></p>}
         </li>;
         })}
       </ul>}
