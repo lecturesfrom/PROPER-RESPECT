@@ -1837,10 +1837,11 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
 .site-footer-brand .site-wordmark img { width: 48px; }
 .site-footer-brand > p { font-stretch: 62%; font-size: clamp(2.6rem, 5vw, 4.5rem); font-weight: 900; line-height: .9; text-transform: uppercase; margin: 1.5rem 0 0; }
 .site-footer-navigation { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
-.site-footer-group h2 { font-size: .9rem; font-weight: 800; margin: 0 0 1rem; }
+.site-footer-group h2 { font-size: .9rem; font-weight: 800; margin: 0 0 .4rem; }
 .site-footer-group ul { list-style: none; padding: 0; margin: 0; }
-.site-footer-group li { margin: 0 0 1rem; }
-.site-footer-group a { text-underline-offset: .2em; }
+/* The gap between links belongs to the links, so a thumb has all of it to land on. */
+.site-footer-group li { margin: 0; }
+.site-footer-group a { display: inline-block; padding-block: .6rem; text-underline-offset: .2em; }
 .site-footer-bottom { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .6rem 1.5rem; border-top: 1px solid var(--line); margin-top: 3rem; padding-top: 1.2rem; }
 .origins-shell { max-width: 70rem; min-height: 55vh; padding: clamp(3rem, 8vw, 7rem) clamp(1.25rem, 4vw, 5rem); }
 .origins-shell .eyebrow { color: var(--respect-red); }
@@ -1936,6 +1937,8 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
 .site-theme { order: 3; }
 .theme-selector { display: flex; align-items: center; gap: .5rem; font: 600 .8rem/1.5 var(--homepage-sans), Arial, sans-serif; }
 .theme-selector select { min-height: 44px; max-width: 100%; padding: .5rem .35rem; background: var(--panel); color: var(--ink); border: 1px solid var(--control-line); border-radius: 0; cursor: pointer; }
+/* A phone zooms the page in on a menu whose type is smaller than this. */
+@media (pointer: coarse) { .theme-selector select { font-size: 1rem; } }
 .theme-selector select:focus-visible { outline: 3px solid var(--respect-red); outline-offset: 3px; }
 input, textarea, select { accent-color: var(--respect-red); }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
