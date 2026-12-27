@@ -1,3 +1,4 @@
+import { LINES_TO_SHARE } from "./setup-steps";
 import { suggestedHeadline } from "@/src/domain/suggested-headline";
 import { DEFAULT_STACK_LEVEL, levelStatus, RELATIONSHIP_LEVELS, type RelationshipLevel, type RelationshipStatus } from "@/src/domain/relationship-level";
 
@@ -278,9 +279,11 @@ export function addedMessage(added: TrayAdded) {
 /**
  * Where "Next" leads after a save. A tool saved with no line is waiting in the walkthrough. When every tool came with its
  * line, or the save added nothing, the walkthrough may have nothing to ask and no section on the page, so the next step is sharing.
+ * So it is once enough of them have a line to make a page: the rest can wait until there is one.
  */
 export function savedNextStep(summary: SavedSummary): { href: string; label: string } {
-  return summary.created + summary.confirmed > 0 && summary.withoutLine !== 0
+  const added = summary.created + summary.confirmed;
+  return added > 0 && summary.withoutLine !== 0 && !(summary.withoutLine !== undefined && added - summary.withoutLine >= LINES_TO_SHARE)
     ? { href: "#walkthrough", label: "Next: go through your tools one at a time" }
     : { href: "#share-all", label: "Next: share your page" };
 }
