@@ -78,8 +78,8 @@ function CollectionBrandPreparation({ propIds }: { propIds: Id<"props">[] }) {
   // A card shows the tool's initial until its logo arrives, so this speaks only while there is something to wait for or retry.
   if (!propIds.length || waiting + failed === 0) return null;
   return <div className="product-brand-controls" aria-label="Logos and colors">
-    <p role="status">{progress.done ? `${waiting + failed} of your tools ${waiting + failed === 1 ? "has" : "have"} no logo yet. Their cards show an initial instead.` : "Getting your tools' logos and colors…"}</p>
-    {progress.done && <button type="button" className="secondary-action" onClick={() => setAttempt(value => value + 1)}>Try the logos again</button>}
+    <p role="status">{progress.done ? `${waiting + failed} of your tools ${waiting + failed === 1 ? "has" : "have"} no logo yet, so ${waiting + failed === 1 ? "its card shows" : "their cards show"} a letter.` : "Getting your tools' logos and colors…"}</p>
+    {progress.done && <button type="button" className="text-link" onClick={() => setAttempt(value => value + 1)}>Look for the logos again</button>}
   </div>;
 }
 
