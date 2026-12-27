@@ -29,7 +29,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   synthetic-connection:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +42,8 @@ jobs:
       - run: npm ci
       - name: Verify actual SQLite, HTTP, native acquisition and process recovery
         run: npx vitest run src/domain/collector-contract.test.ts src/local/collector-private-store.test.ts src/local/collector-companion.test.ts src/local/collector-service.test.ts src/local/collector-fixture-http.test.ts src/local/cursor-report-adapter.test.ts tests/support/collector-fixture-cli.test.ts --maxWorkers=2
-      - run: npx playwright install --with-deps chromium
+      # Blacksmith images ship the browser libraries; --with-deps runs a slow apt-get update there.
+      - run: npx playwright install chromium
       - name: Verify synthetic approval and private results on desktop and mobile
         run: npx playwright test --config tests/collector-browser/playwright.config.ts
       - name: Retain synthetic browser evidence
