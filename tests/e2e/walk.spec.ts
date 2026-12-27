@@ -141,7 +141,11 @@ test("heavy list phone", async ({ browser }) => {
   await shot(page, "heavy-01-typed", false);
   await page.keyboard.press("Enter");
   await page.waitForTimeout(500);
+  await shot(page, "heavy-02-list-first", false);
   await shot(page, "heavy-02-list");
+  for (const [i, use] of ["plan my week", "design invites", "have music on"].entries()) await builder.locator("[data-use]").nth(i).fill(use);
+  await page.keyboard.press("Enter");
+  await shot(page, "heavy-02-typing", false);
   await builder.getByRole("button", { name: /^Sign in to save/ }).click();
   await page.waitForTimeout(1500);
   const started = Date.now();
