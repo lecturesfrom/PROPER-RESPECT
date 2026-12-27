@@ -120,6 +120,7 @@ export const trustDocuments: Readonly<Record<TrustSlug, TrustDocument>> = {
         heading: "What becomes public",
         paragraphs: [
           "Saving a collection and publishing it are separate actions. You select saved cards and details, review an exact preview, then approve publication. Visitors and browser agents can read the resulting public profile without signing in. Raw mailbox evidence and credentials are not part of that public profile.",
+          "While \"List my page in search\" is on, people can also find your page in search, on the page of each tool you share and at the foot of pages with some of the same tools. Those places show your name, handle and tools, how you use each one and the line on its card. They never show your notes, prices or private cards. The switch is beside the preview when you share, and turning it off removes your page from all of them at once.",
           publicProfileFacts.publishedAmount,
           publicProfileFacts.credit,
           "Review your display name, biography and links as well as the cards in the preview. If your Google or GitHub account has a name, it starts as your display name, and you can change it before you share. Your email address is never used as your display name. Removing every public card can leave your public name, profile information and an empty collection visible; deleting your account removes the page itself.",
@@ -165,7 +166,7 @@ export const trustDocuments: Readonly<Record<TrustSlug, TrustDocument>> = {
     title: "Terms of use",
     description: "The rules for using Proper Respect and publishing a public profile, including what may be removed and how.",
     eyebrow: "Terms / Using Proper Respect",
-    updatedAt: "2026-11-15",
+    updatedAt: "2026-12-26",
     introduction: [
       "These terms apply when you use Proper Respect, including when you keep a private collection or publish a public profile. Proper Respect is created by lecturesfrom, a business in the United States, and operated by Keegan Moody.",
       "By creating an account or publishing a profile, you agree to these terms. If you do not agree, do not use the service.",
@@ -183,7 +184,7 @@ export const trustDocuments: Readonly<Record<TrustSlug, TrustDocument>> = {
         heading: "Your content and our right to display it",
         paragraphs: [
           "You keep ownership of what you add: your notes, evidence, links and profile details. Your collection stays private until you choose cards and details to publish.",
-          "When you publish, you allow us to store, reproduce and display the published content on your public profile, in its Markdown and structured versions, and to the browser agents and tools that read public profiles. We use this permission only to operate Proper Respect. It ends for future display when you unpublish, although copies that others already made may remain.",
+          "When you publish, you allow us to store, reproduce and display the published content on your public profile, in its Markdown and structured versions, and to the browser agents and tools that read public profiles. While your page is listed in search, that includes your name, tools and the line on each card in our search, on tool pages and on other people's pages. We use this permission only to operate Proper Respect. It ends for future display when you unpublish, although copies that others already made may remain.",
           "You are responsible for having the right to publish what you share, including any logos, screenshots or quotes.",
         ],
       },
