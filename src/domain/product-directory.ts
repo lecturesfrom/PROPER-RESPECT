@@ -1,35 +1,23 @@
 import { isHttpsUrl, parseLooseHttpUrl } from "./http-url.ts";
 import {
   DIRECTORY_ENTRIES,
-  STARTER_SETS,
   type DirectoryEntry,
-  type StarterRole,
-  type StarterSetSource,
 } from "./product-directory-entries.ts";
 
 export type {
   DirectoryCategory,
   DirectoryEntry,
-  StarterRole,
-  StarterSetSource,
 } from "./product-directory-entries.ts";
 
 export type EvidenceEntry = DirectoryEntry & { evidence: NonNullable<DirectoryEntry["evidence"]> };
-
-export type StarterSet = Readonly<{
-  role: StarterRole;
-  label: string;
-  blurb: string;
-  entries: readonly DirectoryEntry[];
-}>;
 
 export const DIRECTORY_SEARCH_LIMIT = 20;
 
 export type Directory = Readonly<{
   entry: (slug: string) => DirectoryEntry | null;
   search: (text: string, limit?: number) => DirectoryEntry[];
+  named: (text: string) => DirectoryEntry | null;
   domainOwner: (domain: string) => DirectoryEntry | null;
-  starterSets: readonly StarterSet[];
   evidenceTier: readonly EvidenceEntry[];
 }>;
 
@@ -105,10 +93,7 @@ function checkEntry(entry: DirectoryEntry): void {
   }
 }
 
-export function parseDirectory(
-  entries: readonly DirectoryEntry[],
-  starters: readonly StarterSetSource[],
-): Directory {
+export function parseDirectory(entries: readonly DirectoryEntry[]): Directory {
   const bySlug = new Map<string, DirectoryEntry>();
   const byName = new Map<string, string>();
   const rootOwners = new Map<string, DirectoryEntry>();
@@ -138,19 +123,6 @@ export function parseDirectory(
     }
   }
 
-  const roles = new Set<StarterRole>();
-  const starterSets = starters.map((set): StarterSet => {
-    if (roles.has(set.role)) throw new Error(`Starter set "${set.role}" is listed twice.`);
-    roles.add(set.role);
-    if (new Set(set.slugs).size !== set.slugs.length) throw new Error(`Starter set "${set.role}" repeats a slug.`);
-    const resolved = set.slugs.map(slug => {
-      const entry = bySlug.get(slug);
-      if (!entry) throw new Error(`Starter set "${set.role}" names "${slug}", which is not in the directory.`);
-      return entry;
-    });
-    return { role: set.role, label: set.label, blurb: set.blurb, entries: resolved };
-  });
-
   const searchable = entries.map(entry => ({
     entry,
     keys: [entry.name, ...entry.aliases, entry.domain].map(searchKey),
@@ -170,16 +142,23 @@ export function parseDirectory(
         .slice(0, limit)
         .map(hit => hit.entry);
     },
+    named: text => {
+      const key = searchKey(text);
+      if (!key) return null;
+      const slug = byName.get(key);
+      if (slug) return bySlug.get(slug) ?? null;
+      const aliased = entries.filter(entry => entry.aliases.some(alias => searchKey(alias) === key));
+      return aliased.length === 1 ? aliased[0] : null;
+    },
     domainOwner: domain => {
       const host = extractDomain(domain);
       return host ? rootOwners.get(host) ?? null : null;
     },
-    starterSets,
     evidenceTier: entries.filter((entry): entry is EvidenceEntry => entry.evidence !== undefined),
   };
 }
 
-const DIRECTORY = parseDirectory(DIRECTORY_ENTRIES, STARTER_SETS);
+const DIRECTORY = parseDirectory(DIRECTORY_ENTRIES);
 
 /** The only way to turn a client-sent slug into a directory identity. */
 export function directoryEntry(slug: string): DirectoryEntry | null {
@@ -190,13 +169,34 @@ export function searchDirectory(text: string, limit?: number): DirectoryEntry[] 
   return DIRECTORY.search(text, limit);
 }
 
+/** The one entry with exactly this name, or exactly this alias when no other entry shares it: "excel" is Microsoft Excel. */
+export function directoryNamed(text: string): DirectoryEntry | null {
+  return DIRECTORY.named(text);
+}
+
+/**
+ * The product a web address belongs to: a bare domain is its root owner's, and an address under a product's own page is
+ * that product's (docs.google.com/spreadsheets/d/1 is Google Sheets). Any other path could be a different product, so it
+ * names none.
+ */
+export function directoryAddress(text: string): DirectoryEntry | null {
+  const domain = /^\S+\.\S+$/.test(text) ? extractDomain(text) : null;
+  if (!domain) return null;
+  const path = pagePath(text);
+  if (!path) return DIRECTORY.domainOwner(domain);
+  return DIRECTORY_ENTRIES.filter(entry => {
+    const page = pagePath(entry.website);
+    return page !== "" && extractDomain(entry.website) === domain && `${path}/`.startsWith(`${page}/`);
+  }).sort((a, b) => b.website.length - a.website.length)[0] ?? null;
+}
+
+function pagePath(address: string) {
+  return (parseLooseHttpUrl(address)?.pathname ?? "").replace(/\/+$/, "").toLowerCase();
+}
+
 /** The entry whose website is the bare root of this domain: github.com is GitHub, never GitHub Copilot. */
 export function directoryDomainOwner(domain: string): DirectoryEntry | null {
   return DIRECTORY.domainOwner(domain);
-}
-
-export function starterSets(): readonly StarterSet[] {
-  return DIRECTORY.starterSets;
 }
 
 /** Entries that may classify private evidence, in source order. */

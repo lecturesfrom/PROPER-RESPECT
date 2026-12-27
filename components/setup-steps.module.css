@@ -1,0 +1,25 @@
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; border: 3px solid var(--ink); }
+.step { min-width: 0; border-inline-start: 1px solid var(--line); }
+.step:first-child { border-inline-start: 0; }
+.step a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .1rem .75rem; align-content: start; height: 100%; box-sizing: border-box; padding: 1rem; color: var(--ink); text-decoration: none; }
+.step a:hover .title { text-decoration: underline; text-underline-offset: .2em; }
+.step a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+.number { grid-row: span 2; font: 900 2rem/1 var(--homepage-sans), Arial, sans-serif; font-stretch: 62%; color: var(--respect-red); }
+.title { font: 800 1rem/1.25 var(--homepage-sans), Arial, sans-serif; }
+.detail { font-size: .85rem; line-height: 1.4; color: var(--secondary); overflow-wrap: anywhere; }
+/* The step to do now is the yellow bill on the board, whatever the theme. */
+.step[data-state="now"] { background: var(--poster); }
+.step[data-state="now"] :is(a, .number, .detail) { color: #000; }
+.step[data-state="done"] .number { color: var(--ink); }
+
+.also { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-block: .5rem 1.5rem; font: 700 .9rem/1.5 var(--homepage-sans), Arial, sans-serif; }
+.also a { display: inline-flex; align-items: center; min-height: 44px; }
+.also a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .steps { grid-template-columns: minmax(0, 1fr); }
+  .step { border-inline-start: 0; border-block-start: 1px solid var(--line); }
+  .step:first-child { border-block-start: 0; }
+  .step a { padding: .7rem .9rem; min-height: 44px; }
+  .number { font-size: 1.7rem; min-width: 1.2rem; }
+}

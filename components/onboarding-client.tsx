@@ -13,7 +13,7 @@ import {
 } from "@clerk/nextjs";
 import { useAction, useConvex, useConvexAuth, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionArgs } from "convex/server";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { api } from "@/convex/_generated/api";
@@ -31,22 +31,25 @@ import { PrivateEvidencePanel } from "./private-evidence-panel";
 import { AccountEvidence } from "./account-evidence";
 import { ProductCard } from "./product-card";
 import { ProductBrandControls } from "./product-brand-controls";
-import { OwnerCollection } from "./owner-collection";
-import { openRelationship } from "@/src/client/relationship-location";
+import { CollectionIntake, OwnerCollection } from "./owner-collection";
+import { Fold } from "./fold";
+import { SetupSteps } from "./setup-steps";
+import { PageLive } from "./page-live";
+import { openRelationship, relationshipFromHash, subscribeRelationship } from "@/src/client/relationship-location";
 import { MailboxManagement } from "./mailbox-management";
 import { prepareCollectionBrands, type BrandPreparationItem } from "@/src/client/product-brand-preparation";
-import { CopyProfileLink } from "./copy-profile-link";
 import { SharingPreview } from "./sharing-preview";
 import { SearchListingChoice } from "./search-listing-choice";
 import { chosenDisplayName } from "@/src/domain/display-name";
 import { previewedUser } from "@/src/domain/search-listing";
 import { StackPicker } from "./stack-builder";
 import { ShareAllSection } from "./share-all-step";
-import { CollectionWalkthrough, type LinesRequest } from "./walkthrough";
+import { useWholeCollection, Walkthrough, type LinesRequest } from "./walkthrough";
 import { MeasurementSharingChoices } from "./measurement-review";
 import { FirstResultPanel, useFirstResultSource } from "./first-result";
 import { SignedOutCollection } from "./signed-out-collection";
 import { selectFirstResultSource } from "@/src/client/first-result-intent";
+import { walkthroughLine } from "@/src/client/walkthrough";
 import { errorMessage } from "@/src/domain/user-error";
 import { AccountDeletion, DeleteAccountForm } from "./account-deletion";
 
@@ -70,15 +73,13 @@ function CollectionBrandPreparation({ propIds }: { propIds: Id<"props">[] }) {
     });
     return () => controller.abort();
   }, [convex, selection, attempt]);
-  if (!propIds.length) return null;
-  const ready = progress.items.filter(item => item.status === "READY").length;
-  const pending = progress.items.filter(item => ["PENDING", "RUNNING", "NOT_REQUESTED"].includes(item.status)).length;
+  const waiting = progress.items.filter(item => ["PENDING", "RUNNING", "NOT_REQUESTED"].includes(item.status)).length;
   const failed = progress.items.filter(item => item.status === "FAILED").length;
-  const unmatched = progress.items.length - ready - pending - failed;
-  return <div className="product-brand-controls" aria-label="Collection appearance">
-    <p role="status">Card appearance: {ready} ready, {pending} pending, {failed} unavailable{unmatched ? `, ${unmatched} waiting for a confirmed product match` : ""}.</p>
-    {(pending > 0 || failed > 0) && <p>Your products remain available while their appearance is prepared.</p>}
-    {progress.done && (failed > 0 || pending > 0) && <><p>Unavailable appearance can be retried after one minute.</p><button type="button" className="secondary-action" onClick={() => setAttempt(value => value + 1)}>Retry unfinished appearance</button></>}
+  // A card shows the tool's initial until its logo arrives, so this speaks only while there is something to wait for or retry.
+  if (!propIds.length || waiting + failed === 0) return null;
+  return <div className="product-brand-controls" aria-label="Logos and colors">
+    <p role="status">{progress.done ? `${waiting + failed} of your tools ${waiting + failed === 1 ? "has" : "have"} no logo yet, so ${waiting + failed === 1 ? "its card shows" : "their cards show"} a letter.` : "Getting your tools' logos and colors…"}</p>
+    {progress.done && <button type="button" className="text-link" onClick={() => setAttempt(value => value + 1)}>Look for the logos again</button>}
   </div>;
 }
 
@@ -112,9 +113,8 @@ export function AddProductForm({ onAdd, onAdded }: { onAdd: (input: ManualProduc
       setNotice({ kind: "error", text: errorMessage(error, "The product was not added. Your collection is unchanged; you can retry.") });
     } finally { setBusy(false); }
   }
-  return <div id="add-product" className="collection-add">
-    <h2>Add a tool</h2>
-    <p>Name a tool and choose how you use it. You can keep it as a draft to decide later. Everything is saved privately.</p>
+  return <Fold title="Add one tool with a note" anchor="add-product"><div id="add-product" className="collection-add">
+    <p>Name a tool, choose how you use it and keep a private note about it. You can also decide later.</p>
     <form onSubmit={event => { event.preventDefault(); void submit(event.currentTarget); }} className="form-grid">
       <label>Product name<input name="name" maxLength={120} required autoComplete="off" disabled={busy} /></label>
       <label>How do you use it?<select name="relationship" aria-label="How do you use it?" defaultValue="" required disabled={busy}>
@@ -129,8 +129,8 @@ export function AddProductForm({ onAdd, onAdded }: { onAdd: (input: ManualProduc
       <div className="action-row full"><button className="secondary-action" disabled={busy}>{busy ? "Adding…" : "Save tool privately"}</button></div>
     </form>
     <p role="status">{notice?.text}</p>
-    {notice?.kind === "saved" && <a href="#private-collection-title">Review your collection</a>}
-  </div>;
+    {notice?.kind === "saved" && <a href="#private-collection-title">See your tools</a>}
+  </div></Fold>;
 }
 
 function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOrigin?: string; deletionProblem?: string; onDeleteAccount: () => void }) {
@@ -150,6 +150,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
   const shell = useQuery(api.onboarding.getState, { includeCards: false, includeClaims: false, includeLegacyCollections: false, includeAccountEvidence: false });
   const sharing = usePaginatedQuery(api.onboarding.sharingCards, {}, { initialNumItems: 25 });
   const state = useMemo(() => shell && sharing.status !== "LoadingFirstPage" ? { ...shell, cards: sharing.results } : undefined, [shell, sharing.results, sharing.status]);
+  const whole = useWholeCollection();
   const uploadAttempt = useRef<{ file: File; vendor: string; uploadUrl: string } | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -209,7 +210,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
 
   async function submitProfile(form: FormData) {
     if (!state || handleState === "unknown") return;
-    await run("Identity changes saved to your draft. Review and approve a sharing preview to update your public page.", async () => {
+    await run("Saved. Visitors see it after your next preview and publish.", async () => {
       const urls = form.getAll("profileLinkUrl").map(String);
       const preferred = String(form.get("preferredProfileLink") ?? "");
       await claimHandle({
@@ -421,6 +422,16 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
     </div>);
   }
 
+  // With one tool open the page is about that tool: the steps, the list and the sharing are a link back, not a scroll past.
+  const openTool = useSyncExternalStore(subscribeRelationship, relationshipFromHash, () => "") !== "";
+  const toolWasOpen = useRef(false);
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    // A link out of the tool names a part that was hidden when the browser looked for it, so it is brought into view here.
+    if (toolWasOpen.current && !openTool && id) document.getElementById(id)?.scrollIntoView({ block: "start" });
+    toolWasOpen.current = openTool;
+  }, [openTool]);
+
   if (!state) return <main className="onboarding-shell">
     {setupFailed ? <>
       <p role="alert">We could not prepare your private collection. Retry account setup to continue. Nothing has been published.</p>
@@ -438,10 +449,15 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
     : state.hasPublicationAtCurrentHandle === false && publicIdentityClaimed !== null ? "draft" : "unknown";
   const publicProfilePath = `/${encodeURIComponent(state.user.handle)}`;
   const publicProfileUrl = publicOrigin ? new URL(publicProfilePath, publicOrigin).href : publicProfilePath;
-  const heldSlugs = state.cards.flatMap(card => card.product && isRelationshipConfirmed(card.prop) ? [card.product.slug] : []);
+  const heldSlugs = whole.cards.flatMap(card => card.product && isRelationshipConfirmed(card.prop) ? [card.product.slug] : []);
   const shareAllBasis = JSON.stringify({ cards: state.cards, user: previewedUser(state.user) });
   const hasAddress = handleState === "published" || publicIdentityClaimed === true;
   const firstResult = Boolean(state.privateInventoryAvailable && (source || state.cards.length === 0));
+  const saved = whole.cards.filter(card => card.product && isRelationshipConfirmed(card.prop));
+  const progress = {
+    tools: saved.length, withoutLine: saved.filter(card => walkthroughLine(card) === "").length, counted: whole.collection === "read",
+    hasAddress, published: handleState === "published", offPage: saved.filter(card => card.isPublishedAtCurrentHandle !== true).length,
+  };
   const identityExtras = <>
     <label className="full">Short footer bio (optional)<textarea name="bio" defaultValue={state.user.bio} rows={2} /></label>
     <ProfileLinksFields links={state.user.profileLinks} preferredLinkUrl={state.user.preferredLinkUrl} />
@@ -456,7 +472,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
       <CollapsibleTrigger className="collection-disclosure">Add a bio and links (optional)</CollapsibleTrigger>
       <CollapsiblePanel className="form-grid" keepMounted>{identityExtras}</CollapsiblePanel>
     </Collapsible>}
-    <div className="action-row full"><button className="secondary-action" disabled={busy || handleState === "unknown"}>Save public identity</button></div>
+    <div className="action-row full"><button className="secondary-action" disabled={busy || handleState === "unknown"}>Save your page details</button></div>
   </form>;
   const focusHandle = () => {
     flushSync(() => setIdentityOpen(true));
@@ -464,7 +480,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
   };
 
   return (
-    <main className="onboarding-shell">
+    <main className="onboarding-shell" data-one-tool={openTool && state.privateInventoryAvailable ? "" : undefined}>
       <div className="onboarding-intro">
         <div>
           <p className="onboarding-kicker">PROPER RESPECT / YOUR COLLECTION</p>
@@ -473,37 +489,29 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
         <div>
           <UserButton appearance={{ elements: { avatarBox: { width: "3rem", height: "3rem" } } }} />
         </div>
-        <p>
-          Build your stack, check your collection, then choose a handle and what to share. Everything starts private.
-        </p>
+        {handleState !== "published" && <p>Four steps to your own page. Everything stays private until the last one.</p>}
       </div>
 
-      <nav className="collection-navigation" aria-label="Your collection workspace">
-        <a href="#build-stack">Build your stack</a>
-        <a href="#private-collection-title">Collection</a>
-        <a href="#add-product">Add a tool</a>
-        <a href="#collection-profile">Your handle</a>
-        <a href="#collection-sharing">Sharing</a>
-        <a href="#collection-sources">Sources</a>
-      </nav>
-      {message && <p className="message" role="status">{message}</p>}
+      {handleState === "published" && publicOrigin && <PageLive url={publicProfileUrl} compact />}
+      <SetupSteps progress={progress} />
+      {message && <div className="collection-message"><p className="message" role="status">{message}</p><button type="button" className="secondary-action" onClick={() => setMessage("")}>Close</button></div>}
       <StackPicker mode={{ kind: "signed-in", held: heldSlugs }} />
-      {state.privateInventoryAvailable && <CollectionWalkthrough linesRequest={linesRequest} onPreview={() => setSharePreviewRequest(count => count + 1)} />}
-      {state.brandEnrichmentAvailable && <CollectionBrandPreparation key={state.user._id} propIds={[...new Map(state.cards.filter(card => card.product).map(card => [card.prop.productId, card.prop._id])).values()]} />}
+      {state.privateInventoryAvailable && <Walkthrough {...whole} linesRequest={linesRequest} onPreview={() => setSharePreviewRequest(count => count + 1)} />}
       {state.privateInventoryAvailable ? <OwnerCollection brandEnrichmentAvailable={Boolean(state.brandEnrichmentAvailable)} /> : <p role="status">Your collection is temporarily unavailable. Existing evidence remains unchanged.</p>}
+      {state.brandEnrichmentAvailable && <CollectionBrandPreparation key={state.user._id} propIds={[...new Map(state.cards.filter(card => card.product).map(card => [card.prop.productId, card.prop._id])).values()]} />}
       <AddProductForm onAdd={addManualProduct} onAdded={(propId, status) => { if (status === undefined) openRelationship(propId); }} />
 
       <section className="onboarding-panel collection-identity" id="collection-profile" aria-labelledby="collection-profile-title">
-        <p className="onboarding-kicker">BEFORE YOU SHARE / YOUR HANDLE</p>
-        <h2 id="collection-profile-title">{hasAddress ? "Your page address" : "Choose your handle"}</h2>
-        {!hasAddress && <p>Your handle is the address of your public page. Your collection stays private while you choose it.</p>}
+        <p className="onboarding-kicker">BEFORE YOU SHARE / YOUR ADDRESS</p>
+        <h2 id="collection-profile-title">{hasAddress ? "Your page address" : "Pick your page address"}</h2>
+        {!hasAddress && <p>Your handle is the last part of the link you share{publicOrigin ? <>: <strong>{new URL(publicOrigin).host}/your-handle</strong></> : null}. Everything stays private while you choose it.</p>}
         {handleState === "published" && <p className="identity-address">Your page: <a href={publicProfileUrl} target="_blank" rel="noreferrer">{publicProfileUrl}</a></p>}
         {hasAddress && handleState !== "published" && <p className="identity-address">Your page address: <strong>{publicProfileUrl}</strong>{handleState === "draft" ? ". Nothing is public there until you share." : ""}</p>}
         <p id="identity-handle-guidance">{handleState === "published"
-          ? "Changing a published handle needs a migration that the site owner checks first. You can still change your display name, bio and links here."
-          : handleState === "unknown" ? "Public identity status is unavailable. Reload before saving."
+          ? "The address of a published page stays put, so links to it keep working. You can change your name, bio and links here."
+          : handleState === "unknown" ? "We couldn't check your page address. Reload before saving."
             : publicIdentityClaimed ? "Your page is not published yet. You can change this handle until you share."
-              : "You need a handle only to share. Pick one you are happy to show publicly."}</p>
+              : "Pick one you are happy for people to see."}</p>
         {hasAddress ? <Collapsible className="identity-change" open={identityOpen} onOpenChange={setIdentityOpen}>
           <CollapsibleTrigger className="collection-disclosure">{handleState === "published" ? "Change your name, bio or links" : "Change your handle or name"}</CollapsibleTrigger>
           <CollapsiblePanel keepMounted>{identityForm}</CollapsiblePanel>
@@ -512,13 +520,15 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
 
       <section className="onboarding-panel" id="collection-sharing" aria-labelledby="collection-sharing-title">
         <p className="onboarding-kicker">SHARING / YOUR CHOICE</p>
-        <h2 id="collection-sharing-title">Choose what to share</h2>
-        <p>Private saving never publishes. Select saved cards, preview the information a visitor will see, and approve that version. Existing public cards stay unchanged unless you include or remove them here.</p>
+        <h2 id="collection-sharing-title">Share your page</h2>
         <ShareAllSection identityClaimed={publicIdentityClaimed} basis={shareAllBasis} profileUrl={publicProfileUrl} onSetUpIdentity={focusHandle}
-          onAddLines={state.privateInventoryAvailable ? propIds => setLinesRequest({ propIds }) : undefined} previewRequest={sharePreviewRequest} />
+          onAddLines={state.privateInventoryAvailable ? propIds => setLinesRequest({ propIds }) : undefined} previewRequest={sharePreviewRequest}
+          // What the page said before publishing ("Visitors see it after your next publish") is out of date now.
+          onPublished={() => setMessage("")} />
+        <Fold title="Choose card by card: links, costs and usage" hint="For referral links, prices, dates and usage numbers, or to change a card that is already public.">
         <fieldset>
-          <legend>Cost visibility</legend>
-          <p>Apply cost choices to selected cards, then review before publishing. Unmatched older public cards stay unchanged unless you explicitly select their saved relationships.</p>
+          <legend>Prices</legend>
+          <p>Prices stay private unless you show them. This applies to the cards you tick below.</p>
           <div className="action-row">
             <button type="button" className="secondary-action" disabled={busy} onClick={() => setSelectedCostVisibility("PUBLIC")}>Show costs on selected cards</button>
             <button type="button" className="secondary-action" disabled={busy} onClick={() => setSelectedCostVisibility("PRIVATE")}>Keep selected costs private</button>
@@ -544,7 +554,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
                   <h3>{savedCard.product.name}</h3>
                   {progress}
                   <details>
-                    <summary>Preview private card</summary>
+                    <summary>See its card</summary>
                     <ProductCard audience="owner" index={index} relationshipConfirmed={confirmed} goTo={card.prop.goTo} card={{
                       product: savedCard.product,
                       status: card.prop.status,
@@ -562,15 +572,15 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
                   <MeasurementSharingChoices propId={card.prop._id} selected={measurementSelections[card.prop._id] ?? []} disabled={busy || !edit.publish}
                     onChange={ids => setMeasurementSelections(current => ({ ...current, [card.prop._id]: ids }))}
                     onReviewBasisChange={basis => setMeasurementReviewBasis(current => (current[card.prop._id] ?? "[]") === basis ? current : { ...current, [card.prop._id]: basis })} />
-                  <details><summary>Product and evidence records</summary>
+                  <details><summary>Where its details come from</summary>
                     {state.brandEnrichmentAvailable && <ProductBrandControls propId={card.prop._id} />}
                     <ProductKnowledgePanel propId={card.prop._id} />
                     <PrivateEvidencePanel propId={card.prop._id} productName={savedCard.product.name} productSlug={savedCard.product.slug} disabled={busy}
                       onUseStartDate={state.privateInventoryAvailable ? undefined : date => updateReview(card.prop._id, edit, { startedAt: date })} />
                   </details>
                   {state.privateInventoryAvailable && <p>{confirmed
-                    ? "These are your saved relationship details. Change them in your private collection above before publishing a new version."
-                    : "Confirm and save this discovery in your private collection above before publishing it."}</p>}
+                    ? "To change what it says, open the tool in your collection above. Then update it here."
+                    : "Open it in your collection above and say how you use it. Then it can go on your page."}</p>}
                   <label className="review-toggle">
                     <input
                       type="checkbox"
@@ -582,13 +592,13 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
                         })
                       }
                     />
-                      Share this saved card
+                      Show it on my page
                   </label>
                   {card.isPublishedAtCurrentHandle === true && <>
-                    <p>Already public at /{state.user.handle}. Its approved version stays unchanged until you include saved edits or change these publication choices.</p>
-                    <button type="button" className="secondary-action" onClick={() => updateReview(card.prop._id, edit, { publish: true })}>Include saved version</button>
+                    <p>Already on your page at /{state.user.handle}. Visitors keep seeing what you last shared until you update it.</p>
+                    <button type="button" className="secondary-action" onClick={() => updateReview(card.prop._id, edit, { publish: true })}>Update it on my page</button>
                   </>}
-                  <details><summary>Information to include</summary>
+                  <details><summary>Choose what shows</summary>
                   <label className="review-field">
                     Relationship
                     <select
@@ -792,34 +802,34 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
           </button>
           <span className="sharing-selection-count">{Object.keys(reviewEdits).length} card choice{Object.keys(reviewEdits).length === 1 ? "" : "s"} to review</span>
           {state.hasPublicationAtCurrentHandle === true && <a href={`/${state.user.handle}`} target="_blank" rel="noreferrer">Open current public page ↗</a>}
-          {state.hasPublicationAtCurrentHandle === true && publicOrigin && <CopyProfileLink key={state.user.handle} url={new URL(`/${encodeURIComponent(state.user.handle)}`, publicOrigin).href} />}
         </div>
-        {publicIdentityClaimed === false && <p>Ready to preview a public page? <a href="#collection-profile" onClick={focusHandle}>Set up your public identity</a> with a handle and display name. Social links are optional.</p>}
-        {publicIdentityClaimed === null && <p>Public identity status is unavailable. Reload before previewing sharing.</p>}
+        {publicIdentityClaimed === false && <p>Ready to preview a public page? <a href="#collection-profile" onClick={focusHandle}>Pick your page address</a> and the name people see. Links are optional.</p>}
+        {publicIdentityClaimed === null && <p>We couldn&apos;t check your page address. Reload before previewing.</p>}
         {state.hasPublicationAtCurrentHandle === false && <p>{publicIdentityClaimed === true ? `Nothing is published at /${state.user.handle} yet.` : "Nothing is published yet."}</p>}
-        {state.hasPublicationAtCurrentHandle === true && <section className="unpublish-all" aria-labelledby="unpublish-all-title">
+        </Fold>
+        {state.hasPublicationAtCurrentHandle === true && <Fold title="Take every card down"><section className="unpublish-all" aria-labelledby="unpublish-all-title">
           <h3 id="unpublish-all-title">Remove every card</h3>
           <p>Unpublish all cards removes every product card from your public page after you preview and approve it. Your handle, display name, bio and profile links stay public. To take down the whole page, <a href="#collection-data">delete your account</a> or{" "}
             {/* A plain link: this component is also bundled without the Next router (tests/e2e/components.config.ts). */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/about/contact">ask through the contact page</a>.</p>
           <button type="button" className="secondary-action" onClick={() => void previewUnpublishAll()} disabled={busy}>Unpublish all cards</button>
-        </section>}
+        </section></Fold>}
         {/* A different preview (a new hash) starts unapproved. */}
         {preview && <SharingPreview key={`${preview.basis}:${preview.previewHash}`} profile={preview.profile} refreshAccounts={preview.refreshAccounts} current={preview.basis === previewBasis} busy={busy} onPublish={() => void publish()} searchListing={<SearchListingChoice onReady={setListingReady} />} searchListingReady={listingReady} />}
       </section>
       <section className="onboarding-panel" id="collection-sources" aria-labelledby="collection-sources-title">
-        <p className="onboarding-kicker">SOURCES / OPTIONAL</p>
-        <h2 id="collection-sources-title">Bring in supporting context</h2>
-        <p>We ask what the evidence cannot answer. Signup, payment and observed use are different claims, and none of them proves continuous use.</p>
-        <p>Gmail discovery uses separately authorized read-only access when this environment is configured. Signing in with Google does not grant mailbox access. Microsoft mailbox connection is not available yet.</p>
-        <p>Sources bring discoveries and supporting context into your private collection. Your relationship and go-to choices remain yours.</p>
+        <p className="onboarding-kicker">USAGE / OPTIONAL</p>
+        <h2 id="collection-sources-title">Bring in your usage</h2>
+        <p>Connect an account or add a file, and a card can show how much you really use a tool. It all stays private until you share it.</p>
+        <Fold title="Connect an account or add a file" anchor="collection-sources" wanted={source !== null || state.connectors.some(connector => connector.status === "ERROR")}>
+        <p>Signing in with Google never opens your mailbox. Gmail discovery asks for its own read only access, and only when you turn it on. A signup or a receipt never counts as use: you always say how you use a tool.</p>
         {(firstResult || (!source && state.cards.length > 0)) && <FirstResultPanel mode={firstResult ? "first" : "additional"} source={firstResult ? source : null} busy={busy} onConnectGithub={connectGithub} />}
         <div className="connector-grid">
           <MailboxManagement available={state.mailboxAvailable === true} />
           <div className="connector-card">
             <strong>GitHub</strong>
-            <p>Authorized account contributions. Account creation is separate from first use. A capture is a snapshot; no continuous coverage is implied.</p>
+            <p>Your contribution counts, from your own GitHub account, for the dates they cover. The day you opened the account is never shown as the day you started using GitHub.</p>
             {connectorStatus("GITHUB")}
             <button
               className="secondary-action"
@@ -832,7 +842,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
           </div>
           <form className="connector-card" action={submitDevin}>
             <strong>Devin</strong>
-            <p>Optional organization-scoped sessions, searches, and PRs.</p>
+            <p>Counts of sessions, searches and pull requests from your Devin organization.</p>
             {connectorStatus("DEVIN")}
             <label className="review-field">
               Organization ID
@@ -848,7 +858,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
           </form>
           <form className="connector-card" action={uploadEvidence}>
             <strong>Upload an export or screenshot</strong>
-            <p>Retain an original privately, up to 19 MiB. Supports PNG/JPEG/WebP/HEIC/HEIF, CSV/TSV, JSON/JSONL/NDJSON, PDF, XLS/XLSX/ODS, TXT/XML/HTML, and ZIP. Files are not parsed or unpacked automatically. Add selected observations with their period and scope from the product’s supporting details.</p>
+            <p>Keep a file as private proof of how you use a tool: a screenshot, a PDF, a spreadsheet, a text file or a ZIP, up to 19 MB. Nothing is read out of it for you. Open the tool afterwards to add what the file shows.</p>
             <label className="review-field">
               Product
               <select name="vendor" required defaultValue="Wispr Flow">
@@ -874,13 +884,14 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
             </button>
           </form>
         </div>
-
+        {state.privateInventoryAvailable && <CollectionIntake />}
+        </Fold>
       </section>
 
       <section className="onboarding-panel" id="collection-data" aria-labelledby="collection-data-title">
         <p className="onboarding-kicker">YOUR DATA</p>
         <h2 id="collection-data-title">Download your data</h2>
-        <p>A JSON file with your profile, relationships, links, relationship history, and evidence details and observations. Original files, retained original text, and connector credentials are not included; the file lists everything else it leaves out. To remove an original, open the relationship in your private collection.</p>
+        <p>One file with your profile, your tools, their links and history, and the details of your usage records. Files you uploaded and account passwords are not in it, and the file lists what else it leaves out. To remove an uploaded file, open its tool in your collection.</p>
         <button type="button" className="secondary-action" onClick={() => void downloadMyData()} disabled={busy}>Download my data</button>
         <DeleteAccountForm problem={deletionProblem} onConfirmed={onDeleteAccount} />
       </section>

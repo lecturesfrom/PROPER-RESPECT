@@ -24,7 +24,7 @@ test("published fixture uses canonical metadata on desktop and mobile", async ({
     await page.goto("/keegan");
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://public.example/keegan");
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", "https://public.example/keegan");
-    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://public.example/share-image.png?v=20261117");
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /^https:\/\/public\.example\/keegan\/share-image\.png\?v=[0-9a-f]{10}$/);
     await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
     await expect(page.getByRole("heading", { level: 1, name: "Keegan Moody" })).toBeVisible();
     await expect(page.getByText("Private source record")).toHaveCount(0);
@@ -43,6 +43,17 @@ test("share image is a real PNG and sitemap has no private routes", async ({ req
   expect(sitemap.status()).toBe(200);
   expect(await sitemap.text()).toContain("<loc>https://public.example/</loc>");
   expect(await sitemap.text()).not.toMatch(/onboarding|collection|private-owner|sign-in/);
+});
+
+test("a page has a share image of its own, and a missing page has none", async ({ request }) => {
+  const image = await request.get("/keegan/share-image.png");
+  expect(image.status()).toBe(200);
+  expect(image.headers()["content-type"]).toContain("image/png");
+  // It can change or be deleted with the page, so no copy is kept.
+  expect(image.headers()["cache-control"]).toContain("no-store");
+  const bytes = await image.body();
+  expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1200, 630]);
+  expect((await request.get("/private-owner/share-image.png")).status()).toBe(404);
 });
 
 test("missing profiles and private onboarding are not indexed", async ({ page }) => {

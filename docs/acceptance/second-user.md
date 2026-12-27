@@ -108,7 +108,7 @@ automated ownership tests, for example `convex/ownerAuth.test.ts`.
 
 ### 6. Preview and publish exactly one card
 
-- [ ] Each card the tester wants to share has a line in "What it helps you do":
+- [ ] Each card the tester wants to share has a line in "The line on its card":
   the suggested line kept with **Use this line**, or their own words. A card
   with no line is named by **Share every confirmed tool** and stays private.
 - [ ] The **Choose your handle** step is visible right before sharing, not in

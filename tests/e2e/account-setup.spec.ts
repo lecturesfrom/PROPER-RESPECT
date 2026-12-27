@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { expect, test } from "@playwright/test";
+import { leaveTool, openFolds } from "./folds";
 
 let script: string;
 test.beforeAll(async () => {
@@ -66,7 +67,7 @@ for (const width of [1280, 390]) test(`new account setup failure is recoverable 
   await retry.click();
   await expect(retry).toBeDisabled();
   await page.evaluate(() => (window as unknown as { finishSetup: () => void }).finishSetup());
-  await expect(page.getByRole("heading", { name: "Add a tool", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add one tool with a note", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish this preview" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -105,7 +106,7 @@ for (const width of [1280, 390]) for (const claimed of [true, false, undefined])
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8882/fresh-user-fixture")
     ? route.fulfill({ contentType: "text/html", body: journeyScript }) : route.abort());
   await page.goto("http://127.0.0.1:8882/fresh-user-fixture");
-  await expect(page.getByRole("heading", { name: "See your first private result" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your collection" })).toBeVisible();
   await page.evaluate(claimed => {
     const key = "proper-respect-fresh-user-fixture";
     const state = JSON.parse(localStorage.getItem(key)!);
@@ -121,7 +122,7 @@ for (const width of [1280, 390]) for (const claimed of [true, false, undefined])
   await expect(identity.getByLabel("Handle", { exact: true })).not.toBeEditable();
   await expect(identity.getByLabel("Handle", { exact: true })).toHaveValue("maya-ops");
   await expect(identity.getByRole("link", { name: "https://public.example/maya-ops", exact: true })).toHaveAttribute("href", "https://public.example/maya-ops");
-  await expect(identity).toContainText("Changing a published handle needs a migration that the site owner checks first.");
+  await expect(identity).toContainText("The address of a published page stays put, so links to it keep working.");
   await identity.getByLabel("Display name", { exact: true }).fill("Maya Chen · GTM");
   await identity.getByLabel("Short footer bio (optional)").fill("I build sales workflows and keep the receipts.");
   await identity.getByRole("button", { name: "Add a profile link" }).click();
@@ -130,7 +131,7 @@ for (const width of [1280, 390]) for (const claimed of [true, false, undefined])
   await identity.getByLabel("Use for my name").check();
   await identity.getByLabel("Handle", { exact: true }).evaluate((input: HTMLInputElement) => { input.value = "forged-handle"; });
   await identity.getByLabel("Display name", { exact: true }).press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: "Identity changes saved to your draft." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Saved. Visitors see it after your next preview and publish." })).toBeVisible();
   const calls = await page.evaluate(() => JSON.parse(localStorage.getItem("proper-respect-fresh-user-fixture-calls")!));
   expect(calls.filter((call: { name: string }) => call.name === "claimHandle").map((call: { args: unknown }) => call.args)).toEqual([{
     handle: "maya-ops", displayName: "Maya Chen · GTM", bio: "I build sales workflows and keep the receipts.", profileLinks: [{ label: "Work", url: "https://maya.example" }], preferredLinkUrl: "https://maya.example",
@@ -152,11 +153,12 @@ for (const width of [1280, 390]) test(`blank display name preserves the saved id
   await page.goto("http://127.0.0.1:8882/fresh-user-fixture");
   const identity = page.locator("#collection-profile");
   await expect(identity.getByLabel("Handle", { exact: true })).toBeVisible();
+  await openFolds(page);
   await identity.getByLabel("Handle", { exact: true }).fill("synthetic-owner");
   const name = identity.getByLabel("Display name", { exact: true });
   for (const blank of ["   ", "\u2028\u2029"]) {
     await name.fill(blank);
-    await identity.getByRole("button", { name: "Save public identity", exact: true }).click();
+    await identity.getByRole("button", { name: "Save your page details", exact: true }).click();
     await expect.poll(() => name.evaluate((input: HTMLInputElement) => input.validity.valid)).toBe(false);
     await expect(name).toBeFocused();
   }
@@ -168,7 +170,7 @@ for (const width of [1280, 390]) test(`blank display name preserves the saved id
   await name.fill("\u2028Corrected synthetic owner\u2029");
   await expect.poll(() => name.evaluate((input: HTMLInputElement) => input.validity.valid)).toBe(true);
   await name.press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: "Identity changes saved to your draft." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Saved. Visitors see it after your next preview and publish." })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("proper-respect-fresh-user-fixture")!).user.displayName)).toBe("Corrected synthetic owner");
   await page.getByRole("button", { name: "Preview sharing", exact: true }).click();
   const preview = page.getByRole("region", { name: "Your visitor’s view", exact: true });
@@ -212,7 +214,7 @@ for (const width of [1280, 390]) test(`a refused link opens the folded bio and l
   await more.click();
   await expect(bio).toBeHidden();
   await identity.getByLabel("Display name", { exact: true }).press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: "Identity changes saved to your draft." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Saved. Visitors see it after your next preview and publish." })).toBeVisible();
   expect(await claims()).toMatchObject([{ handle: "synthetic-owner", bio: "I keep the receipts.", profileLinks: [{ label: "Work", url: "https://maya.example" }] }]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -221,7 +223,7 @@ test("unknown publication state explains why identity saving is unavailable", as
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8882/fresh-user-fixture")
     ? route.fulfill({ contentType: "text/html", body: journeyScript }) : route.abort());
   await page.goto("http://127.0.0.1:8882/fresh-user-fixture");
-  await expect(page.getByRole("heading", { name: "See your first private result" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your collection" })).toBeVisible();
   await page.evaluate(() => {
     const key = "proper-respect-fresh-user-fixture";
     const state = JSON.parse(localStorage.getItem(key)!);
@@ -232,9 +234,9 @@ test("unknown publication state explains why identity saving is unavailable", as
   await page.reload();
   const identity = page.locator("#collection-profile");
   await identity.getByText("Change your handle or name", { exact: true }).click();
-  await expect(identity).toContainText("Public identity status is unavailable. Reload before saving.");
+  await expect(identity).toContainText("We couldn't check your page address. Reload before saving.");
   await expect(identity.getByLabel("Handle", { exact: true })).not.toBeEditable();
-  await expect(identity.getByRole("button", { name: "Save public identity" })).toBeDisabled();
+  await expect(identity.getByRole("button", { name: "Save your page details" })).toBeDisabled();
 });
 
 for (const width of [1280, 390]) for (const [choice, status] of [
@@ -244,6 +246,7 @@ for (const width of [1280, 390]) for (const [choice, status] of [
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8882/fresh-user-fixture")
     ? route.fulfill({ contentType: "text/html", body: journeyScript }) : route.abort());
   await page.goto("http://127.0.0.1:8882/fresh-user-fixture");
+  await openFolds(page);
   const add = page.locator("#add-product");
   await add.getByLabel("Product name", { exact: true }).fill("Field Notes");
   await expect(add.getByLabel("How do you use it?", { exact: true })).toHaveValue("");
@@ -251,7 +254,9 @@ for (const width of [1280, 390]) for (const [choice, status] of [
   await expect(page.getByRole("heading", { name: "See your first private result" })).toBeVisible();
   await add.getByLabel("How do you use it?", { exact: true }).selectOption(choice);
   await add.getByRole("button", { name: "Save tool privately" }).click();
-  await expect(page.getByRole("link", { name: "Review your collection" })).toBeVisible();
+  // An undecided tool opens by itself, ready for its answer. The rest go back to the list.
+  if (status) await expect(page.getByRole("link", { name: "See your tools" })).toBeVisible();
+  else await expect(page.getByRole("region", { name: "Field Notes", exact: true })).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("proper-respect-fresh-user-fixture")!));
   expect(saved.cards[0].prop).toMatchObject({ status: status ?? "TESTING", visibility: status ? "PRIVATE" : "DRAFT", note: "" });
   expect(saved.history).toHaveLength(status ? 1 : 0);
@@ -289,12 +294,14 @@ for (const width of [1280, 390]) for (const denied of [false, true]) test(`publi
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8882/fresh-user-fixture")
     ? route.fulfill({ contentType: "text/html", body: journeyScript }) : route.abort());
   await page.goto("http://127.0.0.1:8882/fresh-user-fixture");
-  await page.getByRole("button", { name: "Copy profile link", exact: true }).click();
+  const live = page.getByRole("region", { name: "Your live page" });
+  await expect(live.getByRole("link", { name: "public.example/synthetic-owner", exact: true })).toHaveAttribute("href", "https://public.example/synthetic-owner");
+  await live.getByRole("button", { name: "Copy link", exact: true }).click();
   if (denied) {
-    await expect(page.getByText("Clipboard access is unavailable. Select and copy your link below.", { exact: true })).toBeVisible();
-    await expect(page.getByLabel("Profile link", { exact: true })).toHaveValue("https://public.example/synthetic-owner");
+    await expect(live.getByRole("status")).toHaveText("Your browser blocked copying. Select the link below.");
+    await expect(live.getByLabel("Page link", { exact: true })).toHaveValue("https://public.example/synthetic-owner");
   } else {
-    await expect(page.getByText("Profile link copied.", { exact: true })).toBeVisible();
+    await expect(live.getByRole("status")).toHaveText("Link copied. Paste it anywhere.");
     expect(await page.evaluate(() => (window as unknown as { copiedProfileLink: string }).copiedProfileLink)).toBe("https://public.example/synthetic-owner");
   }
   const calls = await page.evaluate(() => JSON.parse(localStorage.getItem("proper-respect-fresh-user-fixture-calls")!));
@@ -310,9 +317,12 @@ for (const width of [1280, 390]) test(`first private manual card reaches exact p
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8882/fresh-user-fixture")
     ? route.fulfill({ contentType: "text/html", body: journeyScript }) : route.abort());
   await page.goto("http://127.0.0.1:8882/fresh-user-fixture");
-  await expect(page.getByRole("heading", { name: "See your first private result" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your collection" })).toBeVisible();
   await expect(page.locator("#collection-profile").getByLabel("Handle", { exact: true })).toHaveValue("");
   await page.screenshot({ path: testInfo.outputPath(`fresh-user-empty-${width}.png`), fullPage: false });
+  // A link into a folded part opens it. The source picker sits in a fold of its own.
+  await expect(page.locator("#add-product").getByLabel("Product name", { exact: true })).toBeHidden();
+  await openFolds(page);
   await page.getByRole("link", { name: "Add your first tool manually", exact: true }).click();
   const add = page.locator("#add-product");
   await add.getByLabel("Product name", { exact: true }).fill("Field Notes");
@@ -322,31 +332,35 @@ for (const width of [1280, 390]) test(`first private manual card reaches exact p
   await add.getByLabel("Website (optional)", { exact: true }).fill("https://field-notes.example");
   await add.getByLabel("What you want to remember (optional)").fill("I tried it for research notes.");
   await add.getByRole("button", { name: "Save tool privately" }).click();
-  await expect(page.getByRole("link", { name: "Review your collection" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "See your tools" })).toBeVisible();
   await expect(page).not.toHaveURL(/#relationship=/);
   await page.getByRole("link", { name: /Field Notes/ }).click();
   await expect(page).toHaveURL(/#relationship=manual-prop$/);
   const inventory = page.getByRole("region", { name: "Field Notes", exact: true });
-  await inventory.getByRole("combobox", { name: "How it fits", exact: true }).selectOption("WEEKLY");
-  await inventory.getByLabel("What it helps you do (optional)").fill("My research log");
-  await expect(inventory.getByLabel("Explanation or workflow (optional)")).toHaveValue("I tried it for research notes.");
-  await inventory.getByLabel("Explanation or workflow (optional)").fill("I keep interview notes here.");
+  await inventory.getByRole("combobox", { name: "How you use it", exact: true }).selectOption("WEEKLY");
+  await inventory.getByLabel("The line on its card (optional)").fill("My research log");
+  await expect(inventory.getByLabel("A longer note (optional)")).toHaveValue("I tried it for research notes.");
+  await inventory.getByLabel("A longer note (optional)").fill("I keep interview notes here.");
   await inventory.getByRole("button", { name: "Save privately", exact: true }).click();
-  await expect(inventory.getByLabel("What it helps you do (optional)")).toHaveValue("My research log");
+  await expect(inventory.getByLabel("The line on its card (optional)")).toHaveValue("My research log");
+  await leaveTool(page);
   await expect(page.getByRole("button", { name: "Preview sharing", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Publish this preview" })).toHaveCount(0);
+  await page.goBack();
   const beforeReload = await page.evaluate(() => localStorage.getItem("proper-respect-fresh-user-fixture"));
   await page.reload();
   await expect(page.getByRole("heading", { name: "See your first private result" })).toHaveCount(0);
-  await expect(inventory.getByLabel("What it helps you do (optional)")).toHaveValue("My research log");
+  await expect(inventory.getByLabel("The line on its card (optional)")).toHaveValue("My research log");
   await expect(page.locator("#collection-profile").getByLabel("Handle", { exact: true })).toHaveValue("");
   expect(await page.evaluate(() => localStorage.getItem("proper-respect-fresh-user-fixture"))).toBe(beforeReload);
-  await page.getByRole("link", { name: "Set up your public identity", exact: true }).click();
+  await leaveTool(page);
+  await openFolds(page);
+  await page.getByRole("link", { name: "Pick your page address", exact: true }).click();
   const identity = page.locator("#collection-profile");
   await identity.getByLabel("Handle", { exact: true }).fill("synthetic-owner");
-  await identity.getByRole("button", { name: "Save public identity" }).click();
+  await identity.getByRole("button", { name: "Save your page details" }).click();
   await expect(page.getByRole("button", { name: "Preview sharing", exact: true })).toBeEnabled();
-  await page.getByRole("group", { name: "Field Notes review" }).getByLabel("Share this saved card").check();
+  await page.getByRole("group", { name: "Field Notes review" }).getByLabel("Show it on my page").check();
   await page.getByRole("button", { name: "Preview sharing", exact: true }).click();
   const preview = page.getByRole("region", { name: "Your visitor’s view" });
   await expect(preview).toBeVisible();
@@ -381,7 +395,7 @@ for (const identityState of ["claimed", "unclaimed-after-upload", "unknown"] as 
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8882/fresh-user-fixture")
     ? route.fulfill({ contentType: "text/html", body: journeyScript }) : route.abort());
   await page.goto("http://127.0.0.1:8882/fresh-user-fixture");
-  await expect(page.getByRole("heading", { name: "See your first private result" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your collection" })).toBeVisible();
   await page.evaluate(value => {
     const key = "proper-respect-fresh-user-fixture";
     const state = JSON.parse(localStorage.getItem(key)!);
@@ -392,6 +406,7 @@ for (const identityState of ["claimed", "unclaimed-after-upload", "unknown"] as 
     localStorage.setItem(key, JSON.stringify(state));
   }, identityState);
   await page.reload();
+  await openFolds(page);
   const identity = page.locator("#collection-profile");
   if (identityState === "claimed") await identity.getByText("Change your handle or name", { exact: true }).click();
   else await expect(identity.getByLabel("Handle", { exact: true })).toBeVisible();
@@ -400,7 +415,7 @@ for (const identityState of ["claimed", "unclaimed-after-upload", "unknown"] as 
     await expect(identity.getByLabel("Handle", { exact: true })).toHaveValue("pending-victim123");
     await expect(identity.getByLabel("Handle", { exact: true })).toBeEditable();
     await expect(preview).toBeEnabled();
-    await expect(page.getByRole("link", { name: "Set up your public identity" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Pick your page address", exact: true })).toHaveCount(0);
     await expect(page.getByText("Nothing is published at /pending-victim123 yet.", { exact: true })).toBeVisible();
     await preview.click();
     await expect(page.getByRole("region", { name: "Your visitor’s view" })).toContainText("@pending-victim123");
@@ -409,12 +424,12 @@ for (const identityState of ["claimed", "unclaimed-after-upload", "unknown"] as 
     if (identityState === "unclaimed-after-upload") {
       await expect(identity.getByLabel("Handle", { exact: true })).toHaveValue("");
       await expect(identity.getByLabel("Handle", { exact: true })).toBeEditable();
-      await expect(page.getByRole("link", { name: "Set up your public identity" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Pick your page address", exact: true })).toBeVisible();
       await expect(page.getByText("Nothing is published yet.", { exact: true })).toBeVisible();
     } else {
       await expect(identity.getByLabel("Handle", { exact: true })).toHaveValue("pending-victim123");
-      await expect(page.getByText("Public identity status is unavailable. Reload before previewing sharing.", { exact: true })).toBeVisible();
-      await expect(page.getByRole("link", { name: "Set up your public identity" })).toHaveCount(0);
+      await expect(page.getByText("We couldn't check your page address. Reload before previewing.", { exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Pick your page address", exact: true })).toHaveCount(0);
     }
   }
   const calls = await page.evaluate(() => JSON.parse(localStorage.getItem("proper-respect-fresh-user-fixture-calls")!));
@@ -429,7 +444,7 @@ for (const width of [1280, 390]) test(`unpublish all and download my data at ${w
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8882/fresh-user-fixture")
     ? route.fulfill({ contentType: "text/html", body: journeyScript }) : route.abort());
   await page.goto("http://127.0.0.1:8882/fresh-user-fixture");
-  await expect(page.getByRole("heading", { name: "See your first private result" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your collection" })).toBeVisible();
   await page.evaluate(() => {
     const key = "proper-respect-fresh-user-fixture";
     const state = JSON.parse(localStorage.getItem(key)!);
@@ -449,6 +464,7 @@ for (const width of [1280, 390]) test(`unpublish all and download my data at ${w
   });
   await page.reload();
 
+  await openFolds(page);
   // Approving an ordinary preview must not carry over to the remove-all preview.
   await page.getByRole("button", { name: "Preview sharing", exact: true }).click();
   const firstPreview = page.getByRole("region", { name: "Your visitor’s view" });
@@ -496,7 +512,7 @@ for (const width of [1280, 390]) test(`owner finds later duplicate records, save
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8882/fresh-user-fixture")
     ? route.fulfill({ contentType: "text/html", body: journeyScript }) : route.abort());
   await page.goto("http://127.0.0.1:8882/fresh-user-fixture");
-  await expect(page.getByRole("heading", { name: "See your first private result" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your collection" })).toBeVisible();
   await page.evaluate(() => {
     const key = "proper-respect-fresh-user-fixture";
     const state = JSON.parse(localStorage.getItem(key)!);
@@ -513,49 +529,54 @@ for (const width of [1280, 390]) test(`owner finds later duplicate records, save
   });
   await page.reload();
   const collection = page.getByRole("region", { name: "My collection", exact: true });
-  await expect(collection.getByText("25 relationships checked. More remain to check.", { exact: true })).toBeVisible();
+  await openFolds(page);
+  await expect(collection.getByText(/^Showing the first \d+\.$/)).toBeVisible();
   await expect(page.getByRole("group", { name: / review$/ })).toHaveCount(25);
   await page.getByRole("button", { name: "Load more sharing choices" }).click();
   await expect(page.getByRole("group", { name: / review$/ })).toHaveCount(34);
   await collection.getByRole("button", { name: "All", exact: true }).click();
   await collection.getByRole("searchbox", { name: "Find a tool" }).fill("Shared Tool");
-  await expect(collection.getByText("2 matching relationships.", { exact: true })).toBeVisible();
+  await expect(collection.getByText("2 tools.", { exact: true })).toBeVisible();
   await collection.screenshot({ path: testInfo.outputPath(`2026-10-06-collection-finder-${width}.png`) });
-  await collection.getByRole("link", { name: /Shared Tool Using/ }).click();
+  await collection.getByRole("link", { name: /Shared Tool.*Using/ }).click();
   await expect(page).toHaveURL(/#relationship=record-32$/);
   const focused = page.getByRole("region", { name: "Shared Tool", exact: true });
   await expect(focused.getByRole("heading", { name: "Shared Tool", exact: true })).toBeFocused();
-  await expect(focused.getByLabel("Explanation or workflow (optional)")).toHaveValue("Reason 32");
-  await expect(focused.getByLabel("How it fits")).toHaveValue("");
-  await focused.getByLabel("How it fits").selectOption("OCCASIONAL");
+  await expect(focused.getByLabel("A longer note (optional)")).toHaveValue("Reason 32");
+  await expect(focused.getByLabel("How you use it")).toHaveValue("");
+  await focused.getByLabel("How you use it").selectOption("OCCASIONAL");
   await focused.getByLabel("One of my go-to tools").check();
-  await focused.getByLabel("Explanation or workflow (optional)").fill("Essential for my current work.");
+  await focused.getByLabel("A longer note (optional)").fill("Essential for my current work.");
   await focused.getByRole("button", { name: "Save privately", exact: true }).click();
-  await expect(focused.getByText("Saved privately. Your public profile has not changed.", { exact: true })).toBeVisible();
-  await expect(focused.getByRole("heading", { name: "Saved decisions" })).toBeVisible();
-  await focused.getByText("Preview saved card and usage", { exact: true }).click();
+  await expect(focused.getByText("Saved privately. Your page shows it once you share.", { exact: true })).toBeVisible();
+  await expect(focused.getByText("What you changed, and when", { exact: true })).toBeVisible();
+  await focused.getByText("Preview its card", { exact: true }).click();
   await expect(focused.locator(".product-card")).toHaveCount(1);
-  await focused.getByText("Preview saved card and usage", { exact: true }).click();
+  await focused.getByText("Preview its card", { exact: true }).click();
   await focused.getByRole("combobox", { name: "Relationship record", exact: true }).selectOption("record-33");
-  await expect(focused.getByLabel("How it fits")).toHaveValue("");
-  await expect(focused.getByLabel("Explanation or workflow (optional)")).toHaveValue("");
-  await expect(focused.getByText("No retained source is attached. Your explanation is an owner statement.", { exact: true })).toBeVisible();
+  await expect(focused.getByLabel("How you use it")).toHaveValue("");
+  await expect(focused.getByLabel("A longer note (optional)")).toHaveValue("");
+  await expect(focused.getByText("Nothing is connected or uploaded for this tool, so its card goes on your word.", { exact: true })).toBeVisible();
   await focused.getByRole("combobox", { name: "Relationship record", exact: true }).selectOption("record-32");
   await expect(focused.getByLabel("One of my go-to tools")).toBeChecked();
   await page.reload();
-  await expect(focused.getByLabel("Explanation or workflow (optional)")).toHaveValue("Essential for my current work.");
-  await expect(focused.getByLabel("How it fits")).toHaveValue("OCCASIONAL");
-  await focused.getByLabel("How it fits").selectOption("STOPPED");
+  await expect(focused.getByLabel("A longer note (optional)")).toHaveValue("Essential for my current work.");
+  await expect(focused.getByLabel("How you use it")).toHaveValue("OCCASIONAL");
+  await focused.getByLabel("How you use it").selectOption("STOPPED");
   await focused.getByRole("button", { name: "Save privately", exact: true }).click();
-  await expect(focused.getByText("Occasionally → Stopped using", { exact: false })).toBeVisible();
+  // The list, the steps and the sharing are out of the way while one tool is open.
+  await expect(page.getByRole("region", { name: "Build your stack" })).toBeHidden();
+  await focused.getByText("What you changed, and when", { exact: true }).click();
+  await expect(focused.getByText("Occasionally to Stopped using", { exact: false })).toBeVisible();
   await focused.getByRole("heading", { name: "Shared Tool", exact: true }).scrollIntoViewIfNeeded();
   await focused.screenshot({ path: testInfo.outputPath(`2026-09-29-owner-relationship-${width}.png`) });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await focused.getByRole("link", { name: "Back to my collection" }).click();
+  await expect(page.getByRole("region", { name: "Build your stack" })).toBeVisible();
   await collection.getByRole("button", { name: "Used before", exact: true }).click();
-  await expect(collection.getByRole("link", { name: /Shared Tool Stopped using/ })).toBeVisible();
+  await expect(collection.getByRole("link", { name: /Shared Tool.*Stopped using/ })).toBeVisible();
   await collection.getByRole("button", { name: "Discoveries", exact: true }).click();
-  await expect(collection.getByRole("link", { name: /Shared Tool Needs your decision/ })).toBeVisible();
+  await expect(collection.getByRole("link", { name: /Shared Tool.*Needs your decision/ })).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("proper-respect-fresh-user-fixture")!));
   expect(saved.cards[33].prop).toMatchObject({ visibility: "DRAFT", note: "Unreviewed source text", relationshipVersion: 0 });
   expect(saved.history).toHaveLength(2);
@@ -585,9 +606,10 @@ for (const width of [1280, 390]) for (const reconnect of ["replacement", "same-a
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8882/fresh-user-fixture")
     ? route.fulfill({ contentType: "text/html", body: journeyScript }) : route.abort());
   await page.goto("http://127.0.0.1:8882/fresh-user-fixture");
+  await openFolds(page);
   const review = page.getByRole("group", { name: "GitHub review" });
-  await review.getByLabel("Share this saved card", { exact: true }).check();
-  await review.getByText("Information to include", { exact: true }).click();
+  await review.getByLabel("Show it on my page", { exact: true }).check();
+  await review.getByText("Choose what shows", { exact: true }).click();
   await review.getByLabel("Publish personal activity", { exact: true }).check();
   await review.getByLabel("Refresh daily from GitHub", { exact: true }).check();
   await page.getByRole("button", { name: "Preview sharing", exact: true }).click();

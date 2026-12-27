@@ -497,10 +497,12 @@ test("two cards for the same product keep independent disclosure targets", () =>
   expect(new Set(targets).size).toBe(2);
 });
 
-test("a missing relationship date and missing activity coverage stay explicit", () => {
+test("a visitor sees no line about a missing start date, its owner does, and missing activity coverage stays explicit", () => {
   const $ = renderCard({ activity: { ...activityExamples[1], period: undefined } });
 
-  expect($(".card-back .relationship-date").text()).toBe("Start date not supplied");
+  expect($(".card-back .relationship-date")).toHaveLength(0);
+  const owner = load(renderToStaticMarkup(createElement(ProductCard, { card: baseCard, index: 0, audience: "owner" })));
+  expect(owner(".card-back .relationship-date").text()).toBe("No start date yet");
   expect($(".card-front").text()).toContain("Measurement period not supplied");
   expect($(".card-back .activity-meta").text()).toContain("Measurement period not supplied");
 });
@@ -651,7 +653,8 @@ test("the go-to designation requires an explicit prop for a confirmed relationsh
   const ordinary = renderCard();
   expect(ordinary(".card-title .eyebrow").text()).toBe("Testing");
   // The footer says, in a visitor's words, what Details adds: how long, and how much where the card has numbers.
-  expect(ordinary(".card-footer > span").text()).toBe("How long I've used it");
+  expect(ordinary(".card-footer > span").text()).toBe("More about it");
+  expect(renderCard({ startedAt: "2024-06-03" })(".card-footer > span").text()).toBe("How long I've used it");
   expect(renderCard({ activity: activityExamples[2] })(".card-footer > span").text()).toBe("How long and how much");
 });
 
@@ -826,7 +829,7 @@ test("a hint names what the back holds in the footer, and describes the Details 
   expect(hint.text()).toBe("Numbers and a work sample inside");
   expect($(".card-button").attr("aria-describedby")).toBe(hint.attr("id"));
   const plain = renderCard();
-  expect(plain(".card-footer > span").text()).toBe("How long I've used it");
+  expect(plain(".card-footer > span").text()).toBe("More about it");
   expect(plain(".card-button").attr("aria-describedby")).toBeUndefined();
 });
 

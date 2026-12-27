@@ -180,13 +180,13 @@ const typed = "Where my lists used to start.";
 
   // The existing share preview and approval, untouched: nothing goes public before approve.
   await walk.getByRole("button", { name: "Preview your page" }).click();
-  const share = browserPage.getByRole("region", { name: "Share every confirmed tool" });
+  const share = browserPage.getByRole("region", { name: "Share your tools" });
   await expect(share).toBeFocused();
-  await share.getByRole("button", { name: "Choose your public handle" }).click();
+  await share.getByRole("button", { name: "Pick your page address" }).click();
   const identity = browserPage.locator("#collection-profile");
   await identity.getByLabel("Handle", { exact: true }).fill("synthetic-walk");
-  await identity.getByRole("button", { name: "Save public identity" }).click();
-  await share.getByRole("button", { name: "Preview sharing all confirmed tools" }).click();
+  await identity.getByRole("button", { name: "Save your page details" }).click();
+  await share.getByRole("button", { name: "Preview your page" }).click();
   await expect(share.getByRole("status")).toHaveText(`Preview ready. ${SHARED} cards will be shared.`);
   const preview = share.getByRole("region", { name: "Your visitor’s view" });
   await expect(preview.locator("article.product-card")).toHaveCount(SHARED);
@@ -238,14 +238,14 @@ test("Skip leaves a tool untouched, and a reload resumes at the first tool witho
   const errors: string[] = [];
   browserPage.on("pageerror", error => errors.push(error.message));
   await open(browserPage, size, { seed: seeded, theme: theme as "light" | "dark" });
-  const share = browserPage.getByRole("region", { name: "Share every confirmed tool" });
-  await share.getByRole("button", { name: "Choose your public handle" }).click();
+  const share = browserPage.getByRole("region", { name: "Share your tools" });
+  await share.getByRole("button", { name: "Pick your page address" }).click();
   const identity = browserPage.locator("#collection-profile");
   await identity.getByLabel("Handle", { exact: true }).fill("synthetic-lines");
-  await identity.getByRole("button", { name: "Save public identity" }).click();
+  await identity.getByRole("button", { name: "Save your page details" }).click();
 
   // Three saved tools, none with a line: the preview names the wall and the way past it.
-  await share.getByRole("button", { name: "Preview sharing all confirmed tools" }).click();
+  await share.getByRole("button", { name: "Preview your page" }).click();
   await expect(share.getByRole("status")).toHaveText("Preview ready. Nothing new can be shared. 3 will stay private until you fix them.");
   await expect(share).toContainText("3 tools have no line yet, so they stay private. A card shows only with a line in your own words.");
   await noAxeViolations(browserPage);

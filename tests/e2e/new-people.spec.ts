@@ -21,8 +21,8 @@ let fixtureHtml: string;
 let backend: PeopleBackend;
 test.beforeAll(async () => {
   const result = await build({
-    stdin: { contents: `import {createElement} from "react"; import {createRoot} from "react-dom/client"; import {OnboardingClient} from "./components/onboarding-client";
-      createRoot(document.getElementById("root")).render(createElement(OnboardingClient, {publicOrigin:${JSON.stringify(SITE)}}));`, resolveDir: process.cwd() },
+    stdin: { contents: `import {createElement} from "react"; import {createRoot} from "react-dom/client"; import {OnboardingClient} from "./components/onboarding-client"; import {ConnectionNotice} from "./components/connection-notice";
+      createRoot(document.getElementById("root")).render(createElement("div", null, createElement(OnboardingClient, {publicOrigin:${JSON.stringify(SITE)}}), createElement(ConnectionNotice)));`, resolveDir: process.cwd() },
     bundle: true, write: false, outfile: "new-people-fixture.js", platform: "browser", format: "iife", jsx: "automatic",
     loader: { ".css": "local-css" }, define: { "process.env.NODE_ENV": '"production"' },
     plugins: [{ name: "new-people-boundary", setup(builder) {
@@ -98,7 +98,7 @@ async function signUpAndSave({ page, newcomer: { tools } }: Visit) {
 async function chooseAddress({ page, newcomer: { person, handle, publicName } }: Visit, taken: string | undefined) {
   const identity = page.locator("#collection-profile");
   const handleField = identity.getByLabel("Handle", { exact: true }), nameField = identity.getByLabel("Display name", { exact: true });
-  const save = identity.getByRole("button", { name: "Save public identity" });
+  const save = identity.getByRole("button", { name: "Save your page details" });
   const message = page.locator("p.message");
   // Nobody's sign-in email is ever offered as their public name.
   await expect(nameField).toHaveValue(person.fullName ?? "");
@@ -125,10 +125,10 @@ async function chooseAddress({ page, newcomer: { person, handle, publicName } }:
 
 /** Shares straight away, is told no tool has a line yet, writes them, and publishes. */
 async function publish({ page, newcomer: { tools, handle } }: Visit) {
-  const share = page.getByRole("region", { name: "Share every confirmed tool" });
+  const share = page.getByRole("region", { name: "Share your tools" });
   // The search listing choice shows a status of its own while it loads, after this one.
   const status = share.getByRole("status").first();
-  await share.getByRole("button", { name: "Preview sharing all confirmed tools" }).click();
+  await share.getByRole("button", { name: "Preview your page" }).click();
   await expect(status).toContainText("Nothing new can be shared.");
   await share.getByRole("button", { name: "Add lines now" }).click();
   const walk = page.getByRole("region", { name: "Go through your tools" });
@@ -145,7 +145,7 @@ async function publish({ page, newcomer: { tools, handle } }: Visit) {
   await preview.getByLabel(APPROVAL).check();
   await preview.getByRole("button", { name: "Publish this preview" }).click();
   await expect(status).toHaveText(`Shared ${toolsLabel(tools.length)}. Your public page is live.`);
-  await expect(share.getByRole("link", { name: `${SITE}/${handle}` })).toHaveAttribute("href", `${SITE}/${handle}`);
+  await expect(share.getByRole("link", { name: `${new URL(SITE).host}/${handle}`, exact: true })).toHaveAttribute("href", `${SITE}/${handle}`);
 }
 
 for (const size of SIZES) test(`three new people sign up, publish and are found at once on a ${size.label}, and one of them leaves`, async ({ browser }) => {
@@ -224,11 +224,75 @@ test("someone with a connected mailbox is told to disconnect it first, and nothi
   await data.getByRole("button", { name: "Delete your account" }).click();
   await data.getByLabel("Type delete to confirm").fill("delete");
   await data.getByRole("button", { name: "Delete my account" }).click();
-  await expect(data.getByRole("alert")).toHaveText("Disconnect your mailbox in Sources first, so Google removes this app's access. Then delete your account.");
+  await expect(data.getByRole("alert")).toHaveText("Disconnect your mailbox under Bring in your usage first, so Google removes this app's access. Then delete your account.");
   await expect(data.getByRole("alert")).toBeInViewport();
   await expect(visit.page.getByRole("heading", { level: 1 })).toHaveText("Your collection");
   expect(visit.deletedSignIns).toEqual([]);
   expect(await backend.call("query", "onboarding:getState", {}, visit.newcomer.person)).toMatchObject({ value: { user: { authSubject: "user_mail" }, cards: [{ product: { name: "Clay" } }] } });
+  expect(visit.errors).toEqual([]);
+  await visit.close();
+});
+
+test("someone who loses their connection is told what happens to what they save, and only once it has been gone a while", async ({ browser }) => {
+  const visit = await arrive(browser, SIZES[0], { person: { id: "user_train", email: "train@example.com", fullName: "Ty Reed" }, handle: "ty", publicName: "Ty Reed", tools: [{ name: "Clay", line: "" }] });
+  await signUpAndSave(visit);
+  const connection = (change: Record<string, unknown>) => visit.page.evaluate(state => (window as unknown as { setConnection: (state: unknown) => void }).setConnection(state), change);
+  const notice = visit.page.getByRole("status").filter({ hasText: "No connection." });
+  await connection({ isWebSocketConnected: false });
+  await expect(notice).toHaveCount(0);
+  await expect(notice).toHaveText("No connection. Everything you saved is safe. Anything you save now waits in this tab until you're back online.");
+  // A long list's save button rests above the line, where it can still be pressed.
+  const builder = visit.page.getByRole("region", { name: "Build your stack" });
+  await builder.getByRole("combobox", { name: "Search products" }).fill("Notion, Figma, Slack, Zoom, Canva");
+  await visit.page.keyboard.press("Enter");
+  await builder.getByRole("textbox", { name: "I use it to, for Notion (optional)" }).focus();
+  const save = await builder.getByRole("button", { name: "Save 5 tools privately" }).boundingBox(), line = await notice.boundingBox();
+  expect(save!.y + save!.height).toBeLessThanOrEqual(line!.y);
+  await builder.getByRole("button", { name: "Save 5 tools privately" }).click({ trial: true });
+  await connection({ inflightMutations: 1 });
+  await expect(notice).toContainText("Your last change is waiting in this tab");
+  await readable(visit.page);
+  await connection({ isWebSocketConnected: true, inflightMutations: 0 });
+  await expect(notice).toHaveCount(0);
+  expect(visit.errors).toEqual([]);
+  await visit.close();
+});
+
+test("someone who finishes each tool's sentence on their list goes from picking to a live page with nothing else to fill in", async ({ browser }) => {
+  const visit = await arrive(browser, SIZES[0], { person: { id: "user_quick", email: "quick@example.com", fullName: "Ines Duarte" }, handle: "ines", publicName: "Ines Duarte", tools: [] });
+  const { page } = visit;
+  await page.goto(COLLECTION);
+  const builder = page.getByRole("region", { name: "Build your stack" });
+  await builder.getByRole("combobox", { name: "Search products" }).fill("Clay, Quillwright");
+  await page.keyboard.press("Enter");
+  await builder.getByRole("textbox", { name: "I use it to, for Clay (optional)" }).fill("Find people");
+  await expect(builder.getByText("Its card says: I use Clay most weeks to find people.")).toBeVisible();
+  // With text at twice its size on the same phone, the list still fits its panel and a name still reads as a name.
+  const textSize = (size: string) => page.evaluate(value => { document.documentElement.style.fontSize = value; }, size);
+  await textSize("200%");
+  expect(await builder.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+  expect((await builder.getByText("Quillwright", { exact: true }).first().boundingBox())!.height).toBeLessThan(80);
+  await textSize("");
+  await page.keyboard.press("Enter");
+  await expect(builder.getByRole("textbox", { name: "I use it to, for Quillwright (optional)" })).toBeFocused();
+  await page.keyboard.type("I write everything in it");
+  await readable(page);
+  // The words come back with the list after signing in.
+  await builder.getByRole("button", { name: "Sign in to save 2 tools" }).click();
+  await expect(builder.getByRole("textbox", { name: "I use it to, for Clay (optional)" })).toHaveValue("Find people");
+  await builder.getByRole("button", { name: "Save 2 tools privately" }).click();
+  await expect(builder.getByRole("link", { name: "Next: share your page" })).toBeFocused();
+  await expect(page.getByRole("region", { name: "Go through your tools" })).toHaveCount(0);
+  await chooseAddress(visit, undefined);
+  const share = page.getByRole("region", { name: "Share your tools" });
+  await share.getByRole("button", { name: "Preview your page" }).click();
+  await expect(share.getByRole("status").first()).toHaveText("Preview ready. 2 cards will be shared.");
+  await share.getByLabel(APPROVAL).check();
+  await share.getByRole("button", { name: "Publish this preview" }).click();
+  await expect(share.getByRole("status").first()).toHaveText("Shared 2 tools. Your public page is live.");
+  await page.goto(`${SITE}/ines`);
+  await expect(page.getByText("I use Clay most weeks to find people.")).toBeVisible();
+  await expect(page.getByText("I write everything in it.")).toBeVisible();
   expect(visit.errors).toEqual([]);
   await visit.close();
 });

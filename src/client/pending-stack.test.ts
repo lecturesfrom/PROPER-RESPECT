@@ -17,7 +17,7 @@ function restore(raw: string | null, held: readonly string[] = [], tray: Tray = 
 }
 
 function built(): Tray {
-  let tray = trayReducer(emptyTray, { type: "addStarterSet", entries: [firecrawl, clay], held: [] });
+  let tray = trayReducer(emptyTray, { type: "addMany", picks: [firecrawl, clay].map(entry => ({ kind: "directory" as const, entry })), held: [] });
   tray = trayReducer(tray, { type: "addTyped", name: "Field Notes", website: "field-notes.example", resolution: { kind: "typed", domain: "field-notes.example" }, held: [] });
   tray = trayReducer(tray, { type: "setLevel", key: "directory:firecrawl", level: "TESTING" });
   return trayReducer(tray, { type: "setLevel", key: "directory:clay", level: "PAUSED" });
@@ -109,4 +109,12 @@ test("a list stored before levels restores: Testing keeps its level, the others 
     { kind: "typed", name: "Field Notes", website: "field-notes.example", status: "ACTIVE" },
   ]);
   expect(serializePendingStack(restored)).toBe('{"version":2,"picks":[{"kind":"directory","slug":"firecrawl","status":"TESTING","level":"TESTING"},{"kind":"directory","slug":"clay","status":"ARCHIVED"},{"kind":"typed","name":"Field Notes","website":"field-notes.example","status":"ACTIVE"}]}');
+});
+
+test("what each tool does for them rides across sign-in with the list", () => {
+  const listed = trayReducer(emptyTray, { type: "addEntry", entry: clay, held: [] });
+  const filled = trayReducer(listed, { type: "setUse", key: listed.items[0].key, use: "build lists" });
+  const picks = parsePendingStack(serializePendingStack(filled));
+  expect(picks).toEqual([{ kind: "directory", slug: "clay", status: "ACTIVE", level: "WEEKLY", use: "build lists" }]);
+  expect(restorablePicks(picks, directory)[0]).toMatchObject({ kind: "directory", level: "WEEKLY", use: "build lists" });
 });

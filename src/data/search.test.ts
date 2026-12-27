@@ -14,9 +14,10 @@ const backend = () => { vi.stubEnv("PROPER_RESPECT_E2E_REFERENCE", "0"); vi.stub
 test("fixture mode lists the invented pages A to Z and finds a person by name or handle, with no backend", async () => {
   fixture();
   expect(await searchPeople("")).toEqual({ more: false, people: [
-    { handle: "lecturesfrom", displayName: "Keegan Moody" }, { handle: "synthetic-ria", displayName: "Synthetic Ria" }, { handle: "synthetic-sam", displayName: "Synthetic Sam" },
+    { handle: "lecturesfrom", displayName: "Keegan Moody", tools: ["GitHub", "Wispr Flow"] },
+    { handle: "synthetic-ria", displayName: "Synthetic Ria", tools: ["Clay"] }, { handle: "synthetic-sam", displayName: "Synthetic Sam", tools: ["Clay", "GitHub"] },
   ] });
-  expect((await searchPeople("sam")).people).toEqual([{ handle: "synthetic-sam", displayName: "Synthetic Sam" }]);
+  expect((await searchPeople("sam")).people).toEqual([{ handle: "synthetic-sam", displayName: "Synthetic Sam", tools: ["Clay", "GitHub"] }]);
   expect((await searchPeople("lectures")).people.map(person => person.handle)).toEqual(["lecturesfrom"]);
   expect((await searchPeople("nobody")).people).toEqual([]);
   expect(fetchQuery).not.toHaveBeenCalled();
@@ -28,8 +29,8 @@ test("fixture mode counts people per tool, and a tool page splits them into now 
   expect((await searchTools("wis")).tools.map(tool => tool.slug)).toEqual(["wisprflow"]);
   expect(await getToolPage("clay")).toEqual({
     slug: "clay", name: "Clay", peopleNow: 1, peopleBefore: 1,
-    now: { people: [{ handle: "synthetic-sam", displayName: "Synthetic Sam", levelLabel: "Daily" }], nextAfter: null },
-    before: { people: [{ handle: "synthetic-ria", displayName: "Synthetic Ria", levelLabel: "Stopped using" }], nextAfter: null },
+    now: { people: [{ handle: "synthetic-sam", displayName: "Synthetic Sam", levelLabel: "Daily", line: "Every list starts here." }], nextAfter: null },
+    before: { people: [{ handle: "synthetic-ria", displayName: "Synthetic Ria", levelLabel: "Stopped using", line: "Built my first outbound lists with it." }], nextAfter: null },
   });
   expect(await getToolPage("no-such-tool")).toBeNull();
   expect(await getToolPage("Not A Slug")).toBeNull();
@@ -48,8 +49,8 @@ test("a search over 80 characters is refused before it is sent", () => {
 
 test("the backend's rows become links only when each handle and slug is one", async () => {
   backend();
-  fetchQuery.mockResolvedValueOnce({ more: false, people: [{ handle: "synthetic-sam", displayName: "Synthetic Sam" }, { handle: "//attacker.example", displayName: "Bad" }, { handle: " padded", displayName: "Bad" }] });
-  expect((await searchPeople("  sam ")).people).toEqual([{ handle: "synthetic-sam", displayName: "Synthetic Sam" }]);
+  fetchQuery.mockResolvedValueOnce({ more: false, people: [{ handle: "synthetic-sam", displayName: "Synthetic Sam", tools: ["Clay"] }, { handle: "older-backend", displayName: "Older" }, { handle: "//attacker.example", displayName: "Bad" }, { handle: " padded", displayName: "Bad" }] });
+  expect((await searchPeople("  sam ")).people).toEqual([{ handle: "synthetic-sam", displayName: "Synthetic Sam", tools: ["Clay"] }, { handle: "older-backend", displayName: "Older", tools: [] }]);
   expect(getFunctionName(fetchQuery.mock.calls[0][0])).toBe("publicProfiles:searchPeople");
   expect(fetchQuery.mock.calls[0].slice(1)).toEqual([{ q: "sam" }, { url: "https://test.convex.cloud" }]);
 

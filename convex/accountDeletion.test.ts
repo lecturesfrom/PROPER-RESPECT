@@ -182,7 +182,7 @@ test("a connected mailbox is disconnected first, so its access is revoked rather
   const { everything, asLeaver } = await twoAccounts({ mailbox: "CONNECTED" });
   const before = await everything();
   await expect(asLeaver.mutation(api.accountRecovery.deleteMyAccount, { confirmation: "delete" }))
-    .rejects.toMatchObject({ name: "ConvexError", data: "Disconnect your mailbox in Sources first, so Google removes this app's access. Then delete your account." });
+    .rejects.toMatchObject({ name: "ConvexError", data: "Disconnect your mailbox under Bring in your usage first, so Google removes this app's access. Then delete your account." });
   expect(await everything()).toEqual(before);
 });
 

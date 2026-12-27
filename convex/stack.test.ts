@@ -12,8 +12,8 @@ const modules = import.meta.glob("./**/*.ts");
 type Status = "ACTIVE" | "TESTING" | "ARCHIVED";
 type Level = "TRIED_NOT_ADOPTED" | "STOPPED" | "PAUSED" | "OCCASIONAL" | "TESTING" | "WEEKLY" | "DAILY";
 type Pick =
-  | { kind: "directory"; slug: string; status: Status; level?: Level }
-  | { kind: "typed"; name: string; website?: string; status: Status; level?: Level };
+  | { kind: "directory"; slug: string; status: Status; level?: Level; headline?: string }
+  | { kind: "typed"; name: string; website?: string; status: Status; level?: Level; headline?: string };
 type Outcome = "CREATED" | "CONFIRMED_DRAFT" | "UNCHANGED";
 type SaveResult = {
   items: { propId: Id<"props">; productName: string; outcome: Outcome }[];
@@ -112,6 +112,31 @@ test("a mixed batch saves directory and typed picks as private confirmed relatio
     expect(await ctx.db.get(owner._id)).toMatchObject({ onboardingStatus: "REVIEW" });
     expect(await ctx.db.query("productBrandJobs").collect()).toMatchObject([{ canonicalDomain: "github.com", status: "PENDING" }]);
   });
+});
+
+test("a pick saves its card's line exactly as its owner read it, and a tool already saved keeps the line it has", async () => {
+  const { t, owner } = await fixture();
+  const lined = (headline: string): Pick => ({ kind: "directory", slug: "clay", status: "ACTIVE", level: "DAILY", headline });
+  const typedPick: Pick = { ...typed("Field Notes"), headline: "I use Field Notes to take notes." };
+  await owner.mutation(saveSelection, { operationId: "lines", picks: [lined(" I use Clay daily to build lists. "), typedPick, dir("figma")] });
+  const { props, events } = await everyRow(t);
+  expect(props.map(prop => [prop.headline, prop.visibility])).toEqual([["I use Clay daily to build lists.", "PRIVATE"], ["I use Field Notes to take notes.", "PRIVATE"], ["", "PRIVATE"]]);
+  expect(events[0].after).toMatchObject({ headline: "I use Clay daily to build lists.", confirmed: true });
+  const again = await owner.mutation(saveSelection, { operationId: "again", picks: [lined("A different line.")] });
+  expect([again.unchanged, (await everyRow(t)).props[0].headline]).toEqual([1, "I use Clay daily to build lists."]);
+  await expect(owner.mutation(saveSelection, { operationId: "long", picks: [{ ...dir("slack"), headline: "x".repeat(241) }] })).rejects.toThrow();
+});
+
+test("a pick with a line replaces the words the system wrote on a draft", async () => {
+  const { t, owner } = await fixture();
+  await t.run(async ctx => {
+    const user = await ctx.db.query("users").first();
+    const productId = await ctx.db.insert("products", { slug: "clay", name: "Clay", domain: "clay.com", description: "" });
+    await ctx.db.insert("props", { userId: user!._id, productId, status: "TESTING", visibility: "DRAFT", headline: "Clay may be in your stack.", note: "" });
+  });
+  const saved = await owner.mutation(saveSelection, { operationId: "draft", picks: [{ ...dir("clay"), headline: "I use Clay to build lists." }] });
+  const { props, events } = await everyRow(t);
+  expect([saved.confirmed, props[0].headline, events[0].after.headline]).toEqual([1, "I use Clay to build lists.", "I use Clay to build lists."]);
 });
 
 test("saving never publishes a card or writes a published profile", async () => {

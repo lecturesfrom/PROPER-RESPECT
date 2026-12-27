@@ -16,8 +16,8 @@ export function generateMetadata(): Metadata {
   return {
     metadataBase: publicSiteOrigin(),
     title: {
-      default: "PROPER—RESPECT",
-      template: "%s — PROPER—RESPECT",
+      default: "Proper Respect",
+      template: "%s · Proper Respect",
     },
     description: "The tools you use, test, and come back to, with the history and context behind your choices.",
     ...(process.env.VERCEL_ENV === "preview" ? { robots: { index: false, follow: false } } : {}),
