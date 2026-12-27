@@ -46,7 +46,7 @@ const staticEntries = [
   { url: "https://public.example/about/origins", lastModified: "2026-11-17" },
   { url: "https://public.example/about/contact", lastModified: "2026-12-26" },
   { url: "https://public.example/about/privacy", lastModified: "2026-12-26" },
-  { url: "https://public.example/about/terms", lastModified: "2026-11-15" },
+  { url: "https://public.example/about/terms", lastModified: "2026-12-26" },
   { url: "https://public.example/about/methodology", lastModified: "2026-11-12" },
 ];
 

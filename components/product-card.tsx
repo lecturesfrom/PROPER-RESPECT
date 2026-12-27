@@ -25,6 +25,7 @@ import { activityHeadline, cadenceEnd, FRONT_ARTIFACT_LIMIT, normalizeSeries } f
 import { productUseLabels } from "@/src/domain/product-uses";
 import { creditHref, creditText, listedCredit } from "@/src/domain/props-credit";
 import { ownerLine } from "@/src/domain/system-lines";
+import { toolColor } from "@/src/domain/tool-color";
 import { reportHref } from "@/src/domain/report-link";
 import { listedToolSlug } from "@/src/domain/search-listing";
 import { privateUsageCardSchema, type PrivateUsageCard } from "@/src/domain/private-usage-card";
@@ -141,7 +142,7 @@ function cardLogo({ brand, verifiedAssets, icon, logoUrl, surface, failed }: {
   return logoUrl && !failed.includes(logoUrl) ? { url: logoUrl } : {};
 }
 
-function ProductLogo({ logo, mark, onFailed }: { logo: CardLogo; mark: string; onFailed: (url: string) => void }) {
+function ProductLogo({ logo, mark, color, onFailed }: { logo: CardLogo; mark: string; color: string; onFailed: (url: string) => void }) {
   const { url } = logo;
   return (
     <span
@@ -149,6 +150,7 @@ function ProductLogo({ logo, mark, onFailed }: { logo: CardLogo; mark: string; o
       data-logo-layout={logo.layout}
       data-logo-mode={logo.mode}
       data-logo-provider={logo.provider}
+      style={url ? undefined : { backgroundColor: color }}
       aria-hidden="true"
     >
       {url ? (
@@ -739,15 +741,15 @@ export function ProductCard({
         : <ProductBrandFonts snapshot={brand} />}
       <div ref={frontRef} className="card-front" aria-hidden={isFlipped} inert={isFlipped}>
         <div className="card-topline">
-          {!wordmark && <ProductLogo logo={logo} mark={mark} onFailed={markFailed} />}
+          {!wordmark && <ProductLogo logo={logo} mark={mark} color={toolColor(card.product.name)} onFailed={markFailed} />}
           <div className="card-title">
             {sample ? <div className="card-eyebrow-row"><p className="eyebrow">{topLine}</p><span className="card-sample-tag">Sample</span></div>
               : <p className="eyebrow">{topLine}</p>}
             {/* A wordmark shows the name, so the heading keeps it for screen readers only. */}
             <h2 className={wordmark ? "card-product-name" : undefined}>{toolHref && !wordmark ? <a className="card-tool-link" href={toolHref}>{card.product.name}</a> : card.product.name}</h2>
             {wordmark && (toolHref
-              ? <a className="card-tool-link" href={toolHref} aria-label={`${card.product.name}: who uses it`}><ProductLogo logo={logo} mark={card.product.name} onFailed={markFailed} /></a>
-              : <ProductLogo logo={logo} mark={card.product.name} onFailed={markFailed} />)}
+              ? <a className="card-tool-link" href={toolHref} aria-label={`${card.product.name}: who uses it`}><ProductLogo logo={logo} mark={card.product.name} color={toolColor(card.product.name)} onFailed={markFailed} /></a>
+              : <ProductLogo logo={logo} mark={card.product.name} color={toolColor(card.product.name)} onFailed={markFailed} />)}
           </div>
           {webLink && <div className="card-destination"><a
             className="card-visit"
@@ -809,10 +811,10 @@ export function ProductCard({
       >
         {/* The back is the same branded object: its logo and name as on the front. */}
         <div className="card-back-topline">
-          {!wordmark && <ProductLogo logo={logo} mark={mark} onFailed={markFailed} />}
+          {!wordmark && <ProductLogo logo={logo} mark={mark} color={toolColor(card.product.name)} onFailed={markFailed} />}
           <div className="card-title">
             <h2 ref={backHeadingRef} id={`${cardId}-back-title`} tabIndex={-1} className={wordmark ? "card-product-name" : undefined}>{card.product.name}</h2>
-            {wordmark && <ProductLogo logo={logo} mark={card.product.name} onFailed={markFailed} />}
+            {wordmark && <ProductLogo logo={logo} mark={card.product.name} color={toolColor(card.product.name)} onFailed={markFailed} />}
           </div>
           <button type="button" className="close-button" onClick={closeCard}>
             Close details

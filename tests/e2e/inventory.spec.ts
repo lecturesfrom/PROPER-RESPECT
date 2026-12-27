@@ -40,7 +40,7 @@ for (const width of [1280, 390]) for (const theme of ["light", "dark"]) test(`fo
 for (const width of [1280, 390]) test(`optional form-associated context locks and survives private retries at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 1000 });
   await page.goto("/evidence-fixture/inventory");
-  await page.getByText("Bring in retained evidence", { exact: true }).click();
+  await page.getByText("Import a proof file", { exact: true }).click();
   await page.getByLabel("Prepared evidence files").setInputFiles({ name: "synthetic-layout-2026-10-06.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ fixture: "SYNTHETIC_INVENTORY_EVIDENCE" })) });
   await page.getByRole("button", { name: "Retain privately", exact: true }).click();
   await page.getByText("Review this discovery", { exact: true }).click();
@@ -228,7 +228,7 @@ for (const width of [1280, 390]) test(`private collection interaction and revers
 test("synthetic file import, invalid JSON, and removing a supporting snapshot preserve the retained source", async ({ page }) => {
   await page.goto("/evidence-fixture/inventory");
   await expect(page.getByRole("heading", { name: "Where it comes from", exact: true })).toHaveCount(0);
-  await page.getByText("Bring in retained evidence", { exact: true }).click();
+  await page.getByText("Import a proof file", { exact: true }).click();
   await page.getByLabel("Prepared evidence files").setInputFiles({ name: "invalid-synthetic-2026-09-18.json", mimeType: "application/json", buffer: Buffer.from("{not valid JSON}") });
   await page.getByRole("button", { name: "Retain privately", exact: true }).click();
   await expect(page.getByText("Import did not complete.", { exact: false })).toBeVisible();
@@ -349,7 +349,7 @@ for (const width of [1280, 390]) test(`usage stays with its explicitly selected 
 // R15: deleting an original takes a second, explicit step.
 test("deleting an original asks first, can be cancelled, and removes only that original", async ({ page }) => {
   await page.goto("/evidence-fixture/inventory");
-  await page.getByText("Bring in retained evidence", { exact: true }).click();
+  await page.getByText("Import a proof file", { exact: true }).click();
   await page.getByLabel("Prepared evidence files").setInputFiles({ name: "synthetic-inventory-2026-09-18.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ fixture: "SYNTHETIC_INVENTORY_EVIDENCE" })) });
   await page.getByRole("button", { name: "Retain privately", exact: true }).click();
   await page.getByText("Review this discovery", { exact: true }).click();

@@ -118,7 +118,7 @@ for (const width of [1280, 390]) for (const change of ["invalidate", "delete"]) 
   const second = choices.getByRole("checkbox", { name: /private-second$/ });
   const previewButton = page.getByRole("button", { name: "Preview sharing", exact: true });
   const preview = page.getByRole("region", { name: "Your visitor’s view", exact: true });
-  await review.getByLabel("Share this saved card", { exact: true }).check();
+  await review.getByLabel("Show it on my page", { exact: true }).check();
   await first.check();
   await second.check();
   await previewButton.click();
@@ -201,7 +201,7 @@ for (const width of [1280, 390]) test(`selected review revisions and saved conte
     await expect(preview.getByRole("checkbox")).not.toBeChecked();
     await expect(preview.getByRole("button", { name: "Publish this preview", exact: true })).toBeDisabled();
   };
-  await review.getByLabel("Share this saved card", { exact: true }).check();
+  await review.getByLabel("Show it on my page", { exact: true }).check();
   await previewButton.click();
   await approve();
   await updateQuery(page, { loading: false });
@@ -232,8 +232,8 @@ for (const width of [1280, 390]) test(`selected review revisions and saved conte
 
   await updateQuery(page, { headline: "Changed private relationship context" });
   await expect(preview.getByRole("button", { name: "Publish this preview", exact: true })).toBeDisabled();
-  await expect(review.getByLabel("Share this saved card", { exact: true })).not.toBeChecked();
-  await review.getByLabel("Share this saved card", { exact: true }).check();
+  await expect(review.getByLabel("Show it on my page", { exact: true })).not.toBeChecked();
+  await review.getByLabel("Show it on my page", { exact: true }).check();
   await requireNewPreview();
   await expect(preview).toContainText("Changed private relationship context");
   const calls = await page.evaluate(stateKey => JSON.parse(localStorage.getItem(`${stateKey}-calls`) ?? "[]"), stateKey);

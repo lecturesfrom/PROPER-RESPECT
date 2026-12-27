@@ -191,7 +191,7 @@ test("private collection and simple owner-described product entry precede option
   expect(html).toContain("Preview sharing");
   expect(html).not.toContain("Publish selected cards");
   expect(html).not.toContain('name="primaryMetric"');
-  expect(html).toContain("Files are not parsed or unpacked automatically");
+  expect(html).toContain("Nothing is read out of it for you");
   expect(html).toMatch(/accept="[^"]*\.json,[^"]*\.xlsx,[^"]*\.zip"[^>]*name="evidence"/);
   expect(html).toContain('<option value="Devin">Devin (cloud)</option>');
   expect(html).toContain('<option>Devin Desktop</option>');
@@ -270,16 +270,16 @@ test.each([
     connectors: [], drafts: [], evidence: [], privateInventoryAvailable: true,
   };
   const html = render().replace(/<!--.*?-->/g, "");
-  const checkbox = html.match(/<input[^>]*type="checkbox"[^>]*\/>\s*Share this saved card/)?.[0];
+  const checkbox = html.match(/<input[^>]*type="checkbox"[^>]*\/>\s*Show it on my page/)?.[0];
   expect(checkbox).toBeDefined();
   if (membership === true) {
     expect(checkbox).toContain('checked=""');
-    expect(html).toContain("Already public at /current.");
-    expect(html).toContain("Include saved version");
+    expect(html).toContain("Already on your page at /current.");
+    expect(html).toContain("Update it on my page");
   } else {
     expect(checkbox).not.toContain('checked=""');
-    expect(html).not.toContain("Already public");
-    expect(html).not.toContain("Include saved version");
+    expect(html).not.toContain("Already on your page");
+    expect(html).not.toContain("Update it on my page");
   }
   if (publication === true) {
     expect(html).toMatch(/<a href="\/current"[^>]*>Open current public page/);

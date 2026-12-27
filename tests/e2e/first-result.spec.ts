@@ -130,7 +130,7 @@ for (const width of [1280, 390]) test(`exact first result survives malformed upl
   await identity.getByLabel("Handle", { exact: true }).fill("synthetic-owner");
   await identity.getByRole("button", { name: "Save your page details", exact: true }).click();
   const review = page.getByRole("group", { name: "Fixture Tool review", exact: true });
-  await review.getByLabel("Share this saved card", { exact: true }).check();
+  await review.getByLabel("Show it on my page", { exact: true }).check();
   await review.getByRole("checkbox", { name: /Include 3 reviewed measurements from 2026-10-06/ }).check();
   await page.getByRole("button", { name: "Preview sharing", exact: true }).click();
   const preview = page.getByRole("region", { name: "Your visitor’s view", exact: true });

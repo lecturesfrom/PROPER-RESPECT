@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { handleSchema } from "./handle";
-import { bySortName, listedToolSlug, personTools, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, previewedUser, SEARCH_QUERY_MAX, SEARCH_WORDS_MAX, SHOW_PAST_USERS, searchListing, searchProblem, usedBefore, type ListingProfile } from "./search-listing";
+import { bySortName, commonPages, listedToolSlug, searchWords, personTools, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, previewedUser, SEARCH_QUERY_MAX, SEARCH_WORDS_MAX, SHOW_PAST_USERS, searchListing, searchProblem, usedBefore, type ListingProfile } from "./search-listing";
 import { RELATIONSHIP_LEVELS } from "./relationship-level";
 
 const card = (slug: string, fields: Partial<ListingProfile["cards"][number]> = {}): ListingProfile["cards"][number] => ({
@@ -135,9 +135,34 @@ describe("the search listing rule", () => {
     expect(searchProblem(words(SEARCH_WORDS_MAX + 1, " "))).toBe("Search with 16 words or fewer.");
   });
 
-  it("copies nothing but the handle, the name, and each tool's name, slug and level words", () => {
-    const listing = searchListing({ ...profile([{ ...card("clay"), headline: "Private?", note: "n", cost: { amount: 1 } } as ListingProfile["cards"][number]]), bio: "bio" } as ListingProfile, true);
-    ["Private?", "\"bio\"", "cost", "amount"].forEach(word => expect(JSON.stringify(listing)).not.toContain(word));
+  it("copies nothing but the handle, the name, and each tool's name, slug, level words and the line on its card", () => {
+    const listing = searchListing({ ...profile([{ ...card("clay"), headline: " Where every list starts. ", note: "Only on the page", cost: { amount: 1 } } as ListingProfile["cards"][number]]), bio: "bio" } as ListingProfile, true);
+    expect(listing?.cards[0].line).toBe("Where every list starts.");
+    // A card with no line has none here either, and never one the app wrote.
+    expect(["", "Clay is in my stack."].map(headline => searchListing(profile([card("clay", { headline })]), true)?.cards[0])).toEqual(Array.from({ length: 2 }, () => ({ productSlug: "clay", productName: "Clay", searchText: "Clay clay", usedBefore: false, levelLabel: "Using" })));
+    ["Only on the page", "\"bio\"", "cost", "amount"].forEach(word => expect(JSON.stringify(listing)).not.toContain(word));
+  });
+});
+
+it("finds a name with or without its accents, whichever way either was typed", () => {
+  const listing = searchListing(profile([card("cafe", { product: { slug: "cafe", name: "Café" } })], { displayName: "José Álvarez" }), true);
+  expect(listing?.page.searchText).toBe("synthetic-sam synthetic sam José Álvarez Jose Alvarez");
+  expect(listing?.cards[0].searchText).toBe("Café Cafe cafe");
+  expect([searchWords(" Álvarez "), searchWords("alvarez"), searchWords("")]).toEqual(["Álvarez Alvarez", "alvarez", ""]);
+  // Both spellings of a long search would be more words than the backend takes, so it goes as it was typed.
+  const long = Array.from({ length: SEARCH_WORDS_MAX }, () => "é").join(" ");
+  expect(searchWords(long)).toBe(long);
+});
+
+describe("pages with some of the same tools", () => {
+  const row = (handle: string, tool: string) => ({ handle, displayName: handle.toUpperCase(), sortName: handle, productSlug: tool, productName: tool });
+
+  it("puts the most in common first, then A to Z, never the page itself, and stops at four", () => {
+    expect(commonPages("me", [row("me", "clay"), row("cy", "clay"), row("bo", "clay"), row("cy", "figma"), row("me", "figma")])).toEqual([
+      { handle: "cy", displayName: "CY", tools: ["clay", "figma"] }, { handle: "bo", displayName: "BO", tools: ["clay"] },
+    ]);
+    expect(commonPages("me", [row("me", "clay")])).toEqual([]);
+    expect(commonPages("me", ["f", "e", "d", "c", "b"].map(handle => row(handle, "clay"))).map(page => page.handle)).toEqual(["b", "c", "d", "e"]);
   });
 });
 

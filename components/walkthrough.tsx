@@ -12,6 +12,7 @@ import { productUseLabels, productUseOptions, USE_OTHER_MAX } from "@/src/domain
 import { CREDIT_INPUT_MAX, CREDIT_OTHER_PLATFORM_MAX, CREDIT_PLATFORMS, creditPlatform } from "@/src/domain/props-credit";
 import { cardStatusLabel, levelDefinition, levelLabel, levelStatus } from "@/src/domain/relationship-level";
 import { SUGGESTED_HEADLINE_MAX } from "@/src/domain/suggested-headline";
+import { toolColor } from "@/src/domain/tool-color";
 import { officialProductIcon } from "@/src/domain/product-icons";
 import { errorMessage } from "@/src/domain/user-error";
 import { headlineField, headlineHelp } from "@/src/client/headline-suggestion";
@@ -48,10 +49,10 @@ function choiceHint(choice: WalkthroughChoice | undefined, never: ReturnType<typ
 function ProductMark({ product }: { product: WalkthroughItem["card"]["product"] }) {
   const icon = officialProductIcon(product);
   const [failed, setFailed] = useState(false);
-  if (!icon || failed) return <span className={styles.mark} aria-hidden="true">{product.name.trim().charAt(0).toUpperCase()}</span>;
+  if (!icon || failed) return <span className={styles.mark} style={{ background: toolColor(product.name) }} aria-hidden="true">{product.name.trim().charAt(0).toUpperCase()}</span>;
   // A native image keeps the onError fallback to the initial, as the product card's logo does.
   // eslint-disable-next-line @next/next/no-img-element
-  return <span className={styles.mark} aria-hidden="true"><img src={icon.path} alt="" width={48} height={48} onError={() => setFailed(true)} /></span>;
+  return <span className={styles.mark} style={{ background: "transparent" }} aria-hidden="true"><img src={icon.path} alt="" width={48} height={48} onError={() => setFailed(true)} /></span>;
 }
 
 function ToolScreen({ item, progress, onDone, onLeave }: {
@@ -196,11 +197,15 @@ function PageSummary({ session, cards, removed, onPreview, onClose }: {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   const saved = cards.filter(card => card.product && session.settled[card.prop._id] === "saved");
+  // A card shows only with a line, so answers saved without one are not a page yet, and the heading doesn't say they are.
+  const stillPrivate = saved.length > 0 && saved.every(card => walkthroughLine(card) === "");
   return <div className={styles.screen}>
-    <h3 ref={heading} tabIndex={-1} className={styles.name}>Here&apos;s your page</h3>
+    <h3 ref={heading} tabIndex={-1} className={styles.name}>{stillPrivate ? "Saved, and still private" : "Here's your page"}</h3>
     {/* Each line speaks only for what happened here: answers saved, tools removed, or neither. */}
     {saved.length > 0 ? <>
-      <p>These answers are saved privately. Here are the tools you said yes to, with the line each card shows. Preview your page, then approve it to publish them.</p>
+      <p>{stillPrivate
+        ? "A card goes on your page once it has a line in your words. Open any of these in your collection to write one, or leave them for later."
+        : "These answers are saved privately. Here are the tools you said yes to, with the line each card shows. Preview your page, then approve it to publish them."}</p>
       <ul className={styles.summary}>{saved.map(card => <li key={card.prop._id}>
         <strong>{card.product!.name}</strong> <span>{cardStatusLabel(card.prop)}</span>
         <p>{walkthroughLine(card) || "No line yet, so this card stays private."}</p>

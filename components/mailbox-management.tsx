@@ -175,7 +175,7 @@ export function MailboxManagement({ available }: { available: boolean }) {
   const gmailAccounts = accounts?.filter(account => account.provider === "GOOGLE");
   return <div className="connector-card" aria-labelledby="gmail-management-title">
     <h3 id="gmail-management-title">Gmail discovery</h3>
-    <p>Find product clues in read-only message headers. Email presence never establishes use, importance, or a recommendation. Every account keeps separate evidence and search progress.</p>
+    <p>Finds tool names in who wrote to you and the subject lines, never the messages themselves. An email doesn’t prove that you use something, so you decide on each one. Every account keeps its own results.</p>
     {/* Only listed testers can start a Gmail authorization (R16). */}
     {available ? <form method="post" action="/api/connect/mailboxes/google/start">
       <button className="secondary-action" disabled={busy || !isAuthenticated}>Add Gmail account</button>

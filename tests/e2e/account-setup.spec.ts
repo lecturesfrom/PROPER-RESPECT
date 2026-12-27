@@ -360,7 +360,7 @@ for (const width of [1280, 390]) test(`first private manual card reaches exact p
   await identity.getByLabel("Handle", { exact: true }).fill("synthetic-owner");
   await identity.getByRole("button", { name: "Save your page details" }).click();
   await expect(page.getByRole("button", { name: "Preview sharing", exact: true })).toBeEnabled();
-  await page.getByRole("group", { name: "Field Notes review" }).getByLabel("Share this saved card").check();
+  await page.getByRole("group", { name: "Field Notes review" }).getByLabel("Show it on my page").check();
   await page.getByRole("button", { name: "Preview sharing", exact: true }).click();
   const preview = page.getByRole("region", { name: "Your visitor’s view" });
   await expect(preview).toBeVisible();
@@ -608,8 +608,8 @@ for (const width of [1280, 390]) for (const reconnect of ["replacement", "same-a
   await page.goto("http://127.0.0.1:8882/fresh-user-fixture");
   await openFolds(page);
   const review = page.getByRole("group", { name: "GitHub review" });
-  await review.getByLabel("Share this saved card", { exact: true }).check();
-  await review.getByText("Information to include", { exact: true }).click();
+  await review.getByLabel("Show it on my page", { exact: true }).check();
+  await review.getByText("Choose what shows", { exact: true }).click();
   await review.getByLabel("Publish personal activity", { exact: true }).check();
   await review.getByLabel("Refresh daily from GitHub", { exact: true }).check();
   await page.getByRole("button", { name: "Preview sharing", exact: true }).click();

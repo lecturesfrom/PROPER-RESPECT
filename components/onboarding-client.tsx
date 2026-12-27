@@ -78,8 +78,8 @@ function CollectionBrandPreparation({ propIds }: { propIds: Id<"props">[] }) {
   // A card shows the tool's initial until its logo arrives, so this speaks only while there is something to wait for or retry.
   if (!propIds.length || waiting + failed === 0) return null;
   return <div className="product-brand-controls" aria-label="Logos and colors">
-    <p role="status">{progress.done ? `${waiting + failed} of your tools ${waiting + failed === 1 ? "has" : "have"} no logo yet. Their cards show an initial instead.` : "Getting your tools' logos and colors…"}</p>
-    {progress.done && <button type="button" className="secondary-action" onClick={() => setAttempt(value => value + 1)}>Try the logos again</button>}
+    <p role="status">{progress.done ? `${waiting + failed} of your tools ${waiting + failed === 1 ? "has" : "have"} no logo yet, so ${waiting + failed === 1 ? "its card shows" : "their cards show"} a letter.` : "Getting your tools' logos and colors…"}</p>
+    {progress.done && <button type="button" className="text-link" onClick={() => setAttempt(value => value + 1)}>Look for the logos again</button>}
   </div>;
 }
 
@@ -527,7 +527,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
           onPublished={() => setMessage("")} />
         <Fold title="Choose card by card: links, costs and usage" hint="For referral links, prices, dates and usage numbers, or to change a card that is already public.">
         <fieldset>
-          <legend>Cost visibility</legend>
+          <legend>Prices</legend>
           <p>Prices stay private unless you show them. This applies to the cards you tick below.</p>
           <div className="action-row">
             <button type="button" className="secondary-action" disabled={busy} onClick={() => setSelectedCostVisibility("PUBLIC")}>Show costs on selected cards</button>
@@ -554,7 +554,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
                   <h3>{savedCard.product.name}</h3>
                   {progress}
                   <details>
-                    <summary>Preview private card</summary>
+                    <summary>See its card</summary>
                     <ProductCard audience="owner" index={index} relationshipConfirmed={confirmed} goTo={card.prop.goTo} card={{
                       product: savedCard.product,
                       status: card.prop.status,
@@ -572,15 +572,15 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
                   <MeasurementSharingChoices propId={card.prop._id} selected={measurementSelections[card.prop._id] ?? []} disabled={busy || !edit.publish}
                     onChange={ids => setMeasurementSelections(current => ({ ...current, [card.prop._id]: ids }))}
                     onReviewBasisChange={basis => setMeasurementReviewBasis(current => (current[card.prop._id] ?? "[]") === basis ? current : { ...current, [card.prop._id]: basis })} />
-                  <details><summary>Product and evidence records</summary>
+                  <details><summary>Where its details come from</summary>
                     {state.brandEnrichmentAvailable && <ProductBrandControls propId={card.prop._id} />}
                     <ProductKnowledgePanel propId={card.prop._id} />
                     <PrivateEvidencePanel propId={card.prop._id} productName={savedCard.product.name} productSlug={savedCard.product.slug} disabled={busy}
                       onUseStartDate={state.privateInventoryAvailable ? undefined : date => updateReview(card.prop._id, edit, { startedAt: date })} />
                   </details>
                   {state.privateInventoryAvailable && <p>{confirmed
-                    ? "These are your saved relationship details. Change them in your private collection above before publishing a new version."
-                    : "Confirm and save this discovery in your private collection above before publishing it."}</p>}
+                    ? "To change what it says, open the tool in your collection above. Then update it here."
+                    : "Open it in your collection above and say how you use it. Then it can go on your page."}</p>}
                   <label className="review-toggle">
                     <input
                       type="checkbox"
@@ -592,13 +592,13 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
                         })
                       }
                     />
-                      Share this saved card
+                      Show it on my page
                   </label>
                   {card.isPublishedAtCurrentHandle === true && <>
-                    <p>Already public at /{state.user.handle}. Its approved version stays unchanged until you include saved edits or change these publication choices.</p>
-                    <button type="button" className="secondary-action" onClick={() => updateReview(card.prop._id, edit, { publish: true })}>Include saved version</button>
+                    <p>Already on your page at /{state.user.handle}. Visitors keep seeing what you last shared until you update it.</p>
+                    <button type="button" className="secondary-action" onClick={() => updateReview(card.prop._id, edit, { publish: true })}>Update it on my page</button>
                   </>}
-                  <details><summary>Information to include</summary>
+                  <details><summary>Choose what shows</summary>
                   <label className="review-field">
                     Relationship
                     <select
@@ -829,7 +829,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
           <MailboxManagement available={state.mailboxAvailable === true} />
           <div className="connector-card">
             <strong>GitHub</strong>
-            <p>Authorized account contributions. Account creation is separate from first use. A capture is a snapshot; no continuous coverage is implied.</p>
+            <p>Your contribution counts, from your own GitHub account, for the dates they cover. The day you opened the account is never shown as the day you started using GitHub.</p>
             {connectorStatus("GITHUB")}
             <button
               className="secondary-action"
@@ -842,7 +842,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
           </div>
           <form className="connector-card" action={submitDevin}>
             <strong>Devin</strong>
-            <p>Optional organization-scoped sessions, searches, and PRs.</p>
+            <p>Counts of sessions, searches and pull requests from your Devin organization.</p>
             {connectorStatus("DEVIN")}
             <label className="review-field">
               Organization ID
@@ -858,7 +858,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
           </form>
           <form className="connector-card" action={uploadEvidence}>
             <strong>Upload an export or screenshot</strong>
-            <p>Retain an original privately, up to 19 MiB. Supports PNG/JPEG/WebP/HEIC/HEIF, CSV/TSV, JSON/JSONL/NDJSON, PDF, XLS/XLSX/ODS, TXT/XML/HTML, and ZIP. Files are not parsed or unpacked automatically. Add selected observations with their period and scope from the product’s supporting details.</p>
+            <p>Keep a file as private proof of how you use a tool: a screenshot, a PDF, a spreadsheet, a text file or a ZIP, up to 19 MB. Nothing is read out of it for you. Open the tool afterwards to add what the file shows.</p>
             <label className="review-field">
               Product
               <select name="vendor" required defaultValue="Wispr Flow">
