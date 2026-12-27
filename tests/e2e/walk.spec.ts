@@ -130,6 +130,29 @@ for (const size of SIZES) test(`owner path ${size.label}`, async ({ browser }) =
   notes[`${p}-errors`] = visit.errors;
   await visit.close();
 });
+test("heavy list phone", async ({ browser }) => {
+  const visit = await arrive(browser, SIZES[0], { person: { id: "walk_heavy", email: "heavy@example.com", fullName: "Theo Park" }, handle: "theo", publicName: "Theo Park", tools: [] });
+  const { page } = visit;
+  await page.goto(COLLECTION);
+  const builder = page.getByRole("region", { name: "Build your stack" });
+  const names = "Notion, Figma, Spotify, Canva, Slack, Zoom, Gmail, Google Docs, Google Sheets, Excel, Word, PowerPoint, Photoshop, Illustrator, Premiere, After Effects, Ableton, Logic Pro, GarageBand, CapCut, TikTok, Instagram, YouTube, WhatsApp, Discord, Trello, Asana, Airtable, Dropbox, Evernote, QuickBooks, TurboTax, Venmo, Shopify, Etsy, Mailchimp, Squarespace, WordPress, ChatGPT, Claude, Perplexity, Kindle, Audible, Strava, Duolingo, Procreate, Lightroom, Steam, Google Maps, my label maker, recipe binder app, old Palm Pilot";
+  await builder.getByRole("combobox", { name: "Search products" }).fill(names);
+  await page.waitForTimeout(500);
+  await shot(page, "heavy-01-typed", false);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(500);
+  await shot(page, "heavy-02-list");
+  await builder.getByRole("button", { name: /^Sign in to save/ }).click();
+  await page.waitForTimeout(1500);
+  const started = Date.now();
+  await builder.getByRole("button", { name: /^Save \d/ }).click();
+  await page.getByText(/^Saved \d+ tools privately/).waitFor({ timeout: 60000 }).catch(() => { notes["heavy-save"] = "never said saved"; });
+  notes["heavy-save-ms"] = Date.now() - started;
+  await page.waitForTimeout(1500);
+  await shot(page, "heavy-03-saved");
+  notes["heavy-status"] = await builder.innerText();
+  await visit.close();
+});
 test.afterEach(() => { writeFileSync(`${OUT}/notes.json`, JSON.stringify(notes, null, 1)); });
 
 async function ownerWalk(page: Page, p: string, handle: string, phone: boolean) {
