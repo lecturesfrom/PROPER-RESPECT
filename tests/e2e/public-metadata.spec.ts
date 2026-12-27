@@ -49,8 +49,8 @@ test("a page has a share image of its own, and a missing page has none", async (
   const image = await request.get("/keegan/share-image.png");
   expect(image.status()).toBe(200);
   expect(image.headers()["content-type"]).toContain("image/png");
-  // It can change or come down with the page, so nothing keeps it for long.
-  expect(image.headers()["cache-control"]).toContain("max-age=300");
+  // It can change or be deleted with the page, so no copy is kept.
+  expect(image.headers()["cache-control"]).toContain("no-store");
   const bytes = await image.body();
   expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1200, 630]);
   expect((await request.get("/private-owner/share-image.png")).status()).toBe(404);

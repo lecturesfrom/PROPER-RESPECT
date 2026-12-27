@@ -6,10 +6,11 @@ import { shareImageText } from "@/src/server/page-share-image";
 import { publicSiteOrigin } from "@/src/server/public-site";
 import { publicBrandMark } from "@/src/server/site-identity-image";
 
-/** A page can change or come down, so nobody keeps its image for long. */
-const CACHE = "public, max-age=300, s-maxage=300";
+/** A page can change or be deleted, so no copy of its image is kept: each request reads the page as it is now. */
+const CACHE = "no-store";
 const LONG_NAME = 14;
 const VERY_LONG_NAME = 26;
+const LONG_FOOTER = 45;
 
 export async function GET(_request: Request, { params }: { params: Promise<{ handle: string }> }) {
   const profile = await getPublicProfile((await params).handle);
@@ -31,7 +32,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ han
           {more > 0 && tools.length > 0 && <div style={{ display: "flex", border: "3px solid #000000", padding: "5px 15px", fontSize: 30 }}>{`+${more}`}</div>}
         </div>
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", borderTop: "4px solid #000000", paddingTop: 22, fontSize: 26 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", borderTop: "4px solid #000000", paddingTop: 22, fontSize: counts.length + profile.handle.length > LONG_FOOTER ? 20 : 26 }}>
         <div>{counts}</div>
         <div>{`${publicSiteOrigin().host}/${profile.handle}`}</div>
       </div>
