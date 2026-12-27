@@ -220,6 +220,7 @@ test("a pasted list replaces what is selected, keeps the rest, and one name past
 test("a listed web address is the product whose page it is under, never a neighbour on the same domain", () => {
   const named = (text: string) => { const pick = resolveListedName(text); return pick.kind === "directory" ? pick.entry.slug : pick.name; };
   expect(named("https://docs.google.com/spreadsheets/d/1/edit")).toBe("google-sheets");
+  expect(named("docs.google.com/spreadsheets/d/1?next=https://example.com")).toBe("google-sheets");
   expect(named("docs.google.com")).toBe("google-docs");
   expect(named("https://www.figma.com/")).toBe("figma");
   expect(named("docs.google.com/something-new")).toBe("docs.google.com/something-new");

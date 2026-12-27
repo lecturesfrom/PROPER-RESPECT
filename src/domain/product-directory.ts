@@ -191,7 +191,7 @@ export function directoryAddress(text: string): DirectoryEntry | null {
 }
 
 function pagePath(address: string) {
-  return new URL(address.includes("://") ? address : `https://${address}`).pathname.replace(/\/+$/, "").toLowerCase();
+  return (parseLooseHttpUrl(address)?.pathname ?? "").replace(/\/+$/, "").toLowerCase();
 }
 
 /** The entry whose website is the bare root of this domain: github.com is GitHub, never GitHub Copilot. */
