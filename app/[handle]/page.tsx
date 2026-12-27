@@ -62,7 +62,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
       <section className="stack" aria-labelledby="stack-heading">
         <div className={styles.head}>
           <h1 id="stack-heading" className={styles.name}><ProfileName profile={profile} /></h1>
-          {profile.bio && <p className={styles.bio}>{profile.bio}</p>}
+          {profile.bio && <p className={styles.bio} dir="auto">{profile.bio}</p>}
           <ProfileLinks profile={profile} />
           <p className={styles.counts}>{shelfCounts(shelves)}</p>
           <PageTools cards={[...shelves.now, ...shelves.before]} />

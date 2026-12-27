@@ -51,7 +51,7 @@ function People({ id, title, note, group, more }: {
     {note && <p className={styles.note}>{note}</p>}
     <ul className={styles.list}>{group.people.map(person => <li key={person.handle}>
         <Link href={`/${person.handle}`}><span className={styles.name}>{person.displayName}</span><span className={styles.meta}>@{person.handle} · {person.levelLabel}</span>
-          {person.line && <span className={styles.said}>{person.line}</span>}</Link>
+          {person.line && <span className={styles.said} dir="auto">{person.line}</span>}</Link>
     </li>)}</ul>
     {more && <Link className={styles.more} href={more.href}>{more.label}</Link>}
   </section>;

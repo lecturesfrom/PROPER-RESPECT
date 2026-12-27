@@ -10,3 +10,8 @@ export function toolColor(name: string): string {
   const sum = [...name.trim().toLowerCase()].reduce((total, letter) => (total * 31 + letter.codePointAt(0)!) % 9973, 7);
   return TOOL_COLORS[sum % TOOL_COLORS.length];
 }
+
+/** The letters on that square: the first of the name, or of each of its first words. An emoji counts as one, never half. */
+export function toolInitials(name: string, words = 1): string {
+  return name.trim().split(/\s+/).slice(0, words).map(word => [...word][0] ?? "").join("").toUpperCase() || "?";
+}
