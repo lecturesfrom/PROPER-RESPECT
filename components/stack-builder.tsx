@@ -3,6 +3,7 @@
 import { useEffect, useId, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { useMutation } from "convex/react";
 import { SignInButton } from "@clerk/nextjs";
 import { makeFunctionReference } from "convex/server";
@@ -87,6 +88,7 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
   const attempt = useRef<SaveAttempt | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
+  const trayList = useRef<HTMLUListElement>(null);
   const nextStep = useRef<HTMLAnchorElement>(null);
   const typedName = useRef<HTMLInputElement>(null);
   const focusSave = useRef(false);
@@ -227,12 +229,10 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
   }
 
   // Enter moves down the list, so a whole list can be filled in without leaving the keyboard.
-  function nextUse(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    const inputs = [...event.currentTarget.closest("ul")!.querySelectorAll<HTMLInputElement>("[data-use]")];
-    (inputs[inputs.indexOf(event.currentTarget) + 1] ?? saveButton.current)?.focus();
-  }
+  useShortcut("enter", () => {
+    const inputs = [...trayList.current?.querySelectorAll<HTMLInputElement>("[data-use]") ?? []];
+    (inputs[inputs.findIndex(input => input === document.activeElement) + 1] ?? saveButton.current)?.focus();
+  }, { allowInInput: true, description: "Next tool", when: () => document.activeElement?.matches("[data-use]") === true });
 
   async function saveTray(onSave: (args: SaveArgs) => Promise<SaveResult>) {
     const picks = savePicks(tray);
@@ -300,7 +300,7 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
       {(tray.items.length > 0 || !signedIn) && <h3 className={styles.trayTitle} id={`${ids}-tray`}>Your list ({tray.items.length})</h3>}
       {tray.items.length === 0 && !signedIn && <p className={styles.hint}>Nothing picked yet.</p>}
       {tray.items.length > 0 && <p className={styles.hint}>Finish the sentence for each one and its card is ready. Leave any blank and come back to it.</p>}
-      {tray.items.length > 0 && <ul className={styles.tray} aria-labelledby={`${ids}-tray`}>
+      {tray.items.length > 0 && <ul ref={trayList} className={styles.tray} aria-labelledby={`${ids}-tray`}>
         {tray.items.map((item, index) => {
           const definition = item.level ? levelDefinition(item.level) : "Choose how often you use it.";
           const line = trayLine(item);
@@ -320,7 +320,7 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
           <label className={styles.use}><span>{sentenceStart(item)}</span>
             <input data-use value={item.use ?? ""} maxLength={TRAY_USE_MAX} placeholder={index === 0 ? "take notes" : ""} autoComplete="off" enterKeyHint="next"
               aria-label={`${sentenceStart(item)}, for ${item.name} (optional)`} aria-describedby={line ? `${ids}-line-${index}` : undefined}
-              onChange={event => dispatch({ type: "setUse", key: item.key, use: event.target.value })} onKeyDown={nextUse} /></label>
+              onChange={event => dispatch({ type: "setUse", key: item.key, use: event.target.value })} /></label>
           {line && <p id={`${ids}-line-${index}`} className={styles.line}>Its card says: <strong>{line}</strong></p>}
         </li>;
         })}
@@ -334,7 +334,7 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
         </button>}
         {tray.saved && tray.items.length === 0 && <a ref={nextStep} className={`primary-action ${styles.next}`} href={savedNextStep(tray.saved).href}>{savedNextStep(tray.saved).label}</a>}
       </> : mode.kind === "signed-out" ? <SignInButton mode="modal" forceRedirectUrl={firstResultReturnUrl(null)} signUpForceRedirectUrl={firstResultReturnUrl(null)}>
-        <button type="button" className="primary-action" disabled={tray.items.length === 0}>{signInToSaveLabel(tray.items.length)}</button>
+        <button ref={saveButton} type="button" className="primary-action" disabled={tray.items.length === 0}>{signInToSaveLabel(tray.items.length)}</button>
       </SignInButton> : <button type="button" className="primary-action" disabled>Checking your session…</button>}
     </div>
     {mode.kind !== "signed-in" && <p className={styles.hint}>Your list stays in this browser tab until you sign in. Nothing is saved or shared before then.</p>}
