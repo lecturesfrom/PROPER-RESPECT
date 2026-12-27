@@ -376,7 +376,7 @@ test("a product with no listed uses asks the question with only the owner's own 
   await page.goto("/evidence-fixture/inventory");
   await page.getByText("Review this discovery", { exact: true }).click();
   const question = page.getByRole("group", { name: "What does Example Tool do for you?", exact: true });
-  await expect(question.getByLabel("Something else", { exact: true })).toBeVisible();
+  await expect(question.getByLabel("In a few words", { exact: true })).toBeVisible();
   await expect(question.getByRole("checkbox")).toHaveCount(0);
 });
 

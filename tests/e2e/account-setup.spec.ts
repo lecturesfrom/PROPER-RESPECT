@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { expect, test } from "@playwright/test";
-import { openFolds } from "./folds";
+import { leaveTool, openFolds } from "./folds";
 
 let script: string;
 test.beforeAll(async () => {
@@ -254,7 +254,9 @@ for (const width of [1280, 390]) for (const [choice, status] of [
   await expect(page.getByRole("heading", { name: "See your first private result" })).toBeVisible();
   await add.getByLabel("How do you use it?", { exact: true }).selectOption(choice);
   await add.getByRole("button", { name: "Save tool privately" }).click();
-  await expect(page.getByRole("link", { name: "See your tools" })).toBeVisible();
+  // An undecided tool opens by itself, ready for its answer. The rest go back to the list.
+  if (status) await expect(page.getByRole("link", { name: "See your tools" })).toBeVisible();
+  else await expect(page.getByRole("region", { name: "Field Notes", exact: true })).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("proper-respect-fresh-user-fixture")!));
   expect(saved.cards[0].prop).toMatchObject({ status: status ?? "TESTING", visibility: status ? "PRIVATE" : "DRAFT", note: "" });
   expect(saved.history).toHaveLength(status ? 1 : 0);
@@ -341,15 +343,18 @@ for (const width of [1280, 390]) test(`first private manual card reaches exact p
   await inventory.getByLabel("A longer note (optional)").fill("I keep interview notes here.");
   await inventory.getByRole("button", { name: "Save privately", exact: true }).click();
   await expect(inventory.getByLabel("The line on its card (optional)")).toHaveValue("My research log");
+  await leaveTool(page);
   await expect(page.getByRole("button", { name: "Preview sharing", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Publish this preview" })).toHaveCount(0);
+  await page.goBack();
   const beforeReload = await page.evaluate(() => localStorage.getItem("proper-respect-fresh-user-fixture"));
   await page.reload();
-  await openFolds(page);
   await expect(page.getByRole("heading", { name: "See your first private result" })).toHaveCount(0);
   await expect(inventory.getByLabel("The line on its card (optional)")).toHaveValue("My research log");
   await expect(page.locator("#collection-profile").getByLabel("Handle", { exact: true })).toHaveValue("");
   expect(await page.evaluate(() => localStorage.getItem("proper-respect-fresh-user-fixture"))).toBe(beforeReload);
+  await leaveTool(page);
+  await openFolds(page);
   await page.getByRole("link", { name: "Pick your page address", exact: true }).click();
   const identity = page.locator("#collection-profile");
   await identity.getByLabel("Handle", { exact: true }).fill("synthetic-owner");
