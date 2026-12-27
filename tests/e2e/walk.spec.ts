@@ -117,8 +117,9 @@ for (const size of SIZES) for (const theme of ["light", "dark"] as const) test(`
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, colorScheme: theme });
   const page = await context.newPage();
   await page.route("**/*", r => r.request().url().startsWith(SITE) ? r.continue() : r.abort());
+  const said: string[] = []; page.on("console", m => { if (m.type() === "error") said.push(`${page.url()} ${m.text().slice(0, 600)}`); }); notes[`${size.label}-${theme}-console`] = said;
   const paths: [string, string][] = [["home", "/"], ["profile", "/danaokafor"], ["search", "/search"], ["tools", "/search?tab=tools"], ["tool", "/tools/claude-code"]];
-  if (theme === "light") paths.push(["profile-past", "/waltbrennan"], ["profile-long", "/maximiliana-vandenbroucke-hollingsworth"], ["search-none", "/search?q=zzzz"], ["missing", "/nobody-here"], ["origins", "/about/origins"], ["profile-many", "/lena-cho"], ["share-lena", "/lena-cho/share-image.png"], ["share-walt", "/waltbrennan/share-image.png"], ["share-long", "/maximiliana-vandenbroucke-hollingsworth/share-image.png"], ["tool-clay", "/tools/clay"]);
+  if (theme === "light") paths.push(["profile-past", "/waltbrennan"], ["profile-long", "/maximiliana-vandenbroucke-hollingsworth"], ["search-none", "/search?q=zzzz"], ["search-other", "/search?q=clay"], ["missing", "/nobody-here"], ["origins", "/about/origins"], ["profile-many", "/lena-cho"], ["share-lena", "/lena-cho/share-image.png"], ["share-walt", "/waltbrennan/share-image.png"], ["share-long", "/maximiliana-vandenbroucke-hollingsworth/share-image.png"], ["tool-clay", "/tools/clay"]);
   for (const [name, path] of paths) { await page.goto(SITE + path); await page.waitForLoadState("networkidle").catch(() => {}); await shot(page, `${size.label}-${theme}-${name}`); if (["home", "profile", "profile-many"].includes(name)) await shot(page, `${size.label}-${theme}-${name}-first`, false); }
 });
 for (const size of SIZES) test(`owner path ${size.label}`, async ({ browser }) => {
