@@ -12,6 +12,7 @@ import { productUseLabels, productUseOptions, USE_OTHER_MAX } from "@/src/domain
 import { CREDIT_INPUT_MAX, CREDIT_OTHER_PLATFORM_MAX, CREDIT_PLATFORMS, creditPlatform } from "@/src/domain/props-credit";
 import { cardStatusLabel, levelDefinition, levelLabel, levelStatus } from "@/src/domain/relationship-level";
 import { SUGGESTED_HEADLINE_MAX } from "@/src/domain/suggested-headline";
+import { toolColor } from "@/src/domain/tool-color";
 import { officialProductIcon } from "@/src/domain/product-icons";
 import { errorMessage } from "@/src/domain/user-error";
 import { headlineField, headlineHelp } from "@/src/client/headline-suggestion";
@@ -48,7 +49,7 @@ function choiceHint(choice: WalkthroughChoice | undefined, never: ReturnType<typ
 function ProductMark({ product }: { product: WalkthroughItem["card"]["product"] }) {
   const icon = officialProductIcon(product);
   const [failed, setFailed] = useState(false);
-  if (!icon || failed) return <span className={styles.mark} aria-hidden="true">{product.name.trim().charAt(0).toUpperCase()}</span>;
+  if (!icon || failed) return <span className={styles.mark} style={{ background: toolColor(product.name) }} aria-hidden="true">{product.name.trim().charAt(0).toUpperCase()}</span>;
   // A native image keeps the onError fallback to the initial, as the product card's logo does.
   // eslint-disable-next-line @next/next/no-img-element
   return <span className={styles.mark} aria-hidden="true"><img src={icon.path} alt="" width={48} height={48} onError={() => setFailed(true)} /></span>;
