@@ -52,7 +52,7 @@ function ProductMark({ product }: { product: WalkthroughItem["card"]["product"] 
   if (!icon || failed) return <span className={styles.mark} style={{ background: toolColor(product.name) }} aria-hidden="true">{product.name.trim().charAt(0).toUpperCase()}</span>;
   // A native image keeps the onError fallback to the initial, as the product card's logo does.
   // eslint-disable-next-line @next/next/no-img-element
-  return <span className={styles.mark} aria-hidden="true"><img src={icon.path} alt="" width={48} height={48} onError={() => setFailed(true)} /></span>;
+  return <span className={styles.mark} style={{ background: "transparent" }} aria-hidden="true"><img src={icon.path} alt="" width={48} height={48} onError={() => setFailed(true)} /></span>;
 }
 
 function ToolScreen({ item, progress, onDone, onLeave }: {

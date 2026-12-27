@@ -450,8 +450,13 @@ export const pagesInCommon = query({
   handler: async (ctx, { handle }) => {
     if (handleSchema.safeParse(handle).data !== handle) return [];
     const own = await ctx.db.query("listedCards").withIndex("by_handle", q => q.eq("handle", handle)).take(COMMON_TOOLS_READ);
-    const rows = await Promise.all(own.map(card =>
-      ctx.db.query("listedCards").withIndex("by_product_people", q => q.eq("productSlug", card.productSlug)).take(COMMON_PEOPLE_READ)));
+    // The index holds the people who use a tool now before the ones who used it before, so each group is read on its own
+    // and the two are put in one A to Z order before the limit. Past tools count as much as current ones here.
+    const rows = await Promise.all(own.map(async card => {
+      const groups = await Promise.all([false, true].map(usedBefore => ctx.db.query("listedCards")
+        .withIndex("by_product_people", q => q.eq("productSlug", card.productSlug).eq("usedBefore", usedBefore)).take(COMMON_PEOPLE_READ)));
+      return groups.flat().sort(bySortName).slice(0, COMMON_PEOPLE_READ);
+    }));
     return commonPages(handle, rows.flat());
   },
 });

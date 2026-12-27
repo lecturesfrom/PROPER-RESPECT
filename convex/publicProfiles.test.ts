@@ -11,7 +11,7 @@ import { sha256 } from "../src/domain/product-knowledge";
 import { productBrandSnapshotSchema } from "../src/domain/product-brand";
 import { e2eReferenceProfile } from "../src/data/e2e-reference-profile";
 import { publicProfileV1Schema, type PublicProfile } from "../src/domain/public-profile";
-import { LISTED_TOOLS_MAX, searchListing } from "../src/domain/search-listing";
+import { COMMON_PEOPLE_READ, LISTED_TOOLS_MAX, searchListing } from "../src/domain/search-listing";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -430,6 +430,34 @@ test("a page leads to other listed pages with the same tools, and one that isn't
   await f.as("synthetic-abe").mutation(api.publicProfiles.setSearchListing, { listed: false });
   expect((await common("synthetic-sam")).map(page => page.handle)).toEqual(["synthetic-ria"]);
   expect([await common("synthetic-abe"), await common("nobody-here"), await common("Not A Handle")]).toEqual([[], [], []]);
+});
+
+test("a page listed before search kept lines and plain spellings gains both from the rebuild", async () => {
+  const f = await searchFixture();
+  await f.publish(f.as("synthetic-sam"), [[await f.addProp(f.sam, f.clay, { headline: "Where every list starts." }), true]]);
+  await f.t.run(async ctx => {
+    const published = (await ctx.db.query("publishedProfiles").first())!;
+    await ctx.db.patch(published._id, { profile: { ...published.profile, displayName: "José Álvarez" } });
+    const [page, card] = [(await ctx.db.query("listedPages").first())!, (await ctx.db.query("listedCards").first())!];
+    await ctx.db.patch(page._id, { displayName: "José Álvarez", searchText: "synthetic-sam synthetic sam José Álvarez" });
+    await ctx.db.patch(card._id, { displayName: "José Álvarez", line: undefined });
+  });
+  const found = async (q: string) => (await f.t.query(api.publicProfiles.searchPeople, { q })).people.map(person => person.displayName);
+  // Until then the page is still found the way it is spelled, and its tool page shows the name alone.
+  expect([await found("Álvarez"), await found("alvarez")]).toEqual([["José Álvarez"], []]);
+  await rebuildAll(f.t);
+  expect([await found("Álvarez"), await found("alvarez")]).toEqual([["José Álvarez"], ["José Álvarez"]]);
+  expect((await f.t.query(api.publicProfiles.toolPage, { slug: "clay" }))?.now.people).toEqual([{ handle: "synthetic-sam", displayName: "José Álvarez", levelLabel: "Daily", line: "Where every list starts." }]);
+});
+
+test("with more people on a tool than are read, someone who used it before still takes their place A to Z", async () => {
+  const t = convexTest(schema, modules);
+  const row = (handle: string, usedBefore: boolean) => ({ handle, displayName: handle, sortName: handle, productSlug: "clay", productName: "Clay", usedBefore, levelLabel: "Daily" });
+  await t.run(async ctx => {
+    await ctx.db.insert("listedCards", row("ada", true));
+    for (const index of Array.from({ length: COMMON_PEOPLE_READ + 1 }, (_, at) => at)) await ctx.db.insert("listedCards", row(`person-${String(index).padStart(2, "0")}`, false));
+  });
+  expect((await t.query(api.publicProfiles.pagesInCommon, { handle: "person-24" })).map(page => page.handle)).toEqual(["ada", "person-00", "person-01", "person-02"]);
 });
 
 test("a card's new line reaches its tool page, and taking the line away takes it off", async () => {

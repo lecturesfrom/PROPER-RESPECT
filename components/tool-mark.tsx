@@ -13,5 +13,5 @@ export function ToolMark({ name, slug, domain }: { name: string; slug?: string; 
   const shown = icon && !failed;
   // A native image keeps the onError fallback to the initial, as the product card's logo does.
   // eslint-disable-next-line @next/next/no-img-element
-  return <span className={styles.mark} style={shown ? undefined : { background: toolColor(name) }} aria-hidden="true">{shown ? <img src={icon.path} alt="" width={48} height={48} loading="lazy" onError={() => setFailed(true)} /> : initial}</span>;
+  return <span className={styles.mark} style={{ background: shown ? "transparent" : toolColor(name) }} aria-hidden="true">{shown ? <img src={icon.path} alt="" width={48} height={48} loading="lazy" onError={() => setFailed(true)} /> : initial}</span>;
 }
