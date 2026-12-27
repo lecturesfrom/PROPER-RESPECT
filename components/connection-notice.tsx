@@ -35,6 +35,7 @@ export function ConnectionNotice() {
     const unsubscribe = convex.subscribeToConnectionState(update);
     return () => { clearTimeout(waiting); unsubscribe(); setNotice(null); };
   }, [convex, isSignedIn]);
+  if (!isSignedIn) return null;
   // The region is always there, so a screen reader hears the words when they arrive.
   return <p role="status" className={notice ? styles.notice : styles.quiet}>{notice}</p>;
 }
