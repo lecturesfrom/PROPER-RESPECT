@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { handleSchema } from "./handle";
-import { bySortName, commonPages, listedToolSlug, searchWords, personTools, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, previewedUser, SEARCH_QUERY_MAX, SEARCH_WORDS_MAX, SHOW_PAST_USERS, searchListing, searchProblem, usedBefore, type ListingProfile } from "./search-listing";
+import { bySortName, commonPages, toolsAlongside, TOOLS_ALONGSIDE_SHOWN, listedToolSlug, searchWords, personTools, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, previewedUser, SEARCH_QUERY_MAX, SEARCH_WORDS_MAX, SHOW_PAST_USERS, searchListing, searchProblem, usedBefore, type ListingProfile } from "./search-listing";
 import { RELATIONSHIP_LEVELS } from "./relationship-level";
 
 const card = (slug: string, fields: Partial<ListingProfile["cards"][number]> = {}): ListingProfile["cards"][number] => ({
@@ -192,4 +192,15 @@ it("a person's result names what they use now first, four at most", () => {
   const card = (productName: string, usedBefore: boolean) => ({ productName, usedBefore });
   expect(personTools([card("Old", true), card("Clay", false), card("GitHub", false)])).toEqual(["Clay", "GitHub", "Old"]);
   expect(personTools(["A", "B", "C", "D", "E"].map(name => card(name, false)))).toEqual(["A", "B", "C", "D"]);
+});
+
+describe("the other tools on the same pages", () => {
+  const row = (productSlug: string, productName = productSlug) => ({ productSlug, productName });
+  it("puts the most shared first, then A to Z, and leaves the tool itself out", () => {
+    expect(toolsAlongside("clay", [row("clay"), row("zoom"), row("figma"), row("clay"), row("zoom"), row("canva")]).map(tool => tool.slug)).toEqual(["zoom", "canva", "figma"]);
+  });
+  it("keeps one spelling per tool and stops at its limit", () => {
+    expect(toolsAlongside("clay", [row("named-x", "DaVinci"), row("named-x", "davinci")])).toEqual([{ slug: "named-x", name: "DaVinci" }]);
+    expect(toolsAlongside("clay", Array.from({ length: TOOLS_ALONGSIDE_SHOWN + 3 }, (_, at) => row(`tool-${at}`)))).toHaveLength(TOOLS_ALONGSIDE_SHOWN);
+  });
 });

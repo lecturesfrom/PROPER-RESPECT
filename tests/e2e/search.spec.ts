@@ -16,13 +16,13 @@ const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.s
   await page.goto("/search");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search people and tools");
   await expect(page.getByRole("tab", { name: "People" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText(["Keegan Moody@lecturesfromGitHub, Wispr Flow", "Synthetic Ria@synthetic-riaClay", "Synthetic Sam@synthetic-samClay, GitHub"]);
+  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText([/^Keegan Moody@lecturesfrom.*GitHub.*Wispr Flow$/, /^Synthetic Ria@synthetic-ria.*Clay$/, /^Synthetic Sam@synthetic-sam.*Clay.*GitHub$/]);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
   await page.getByRole("searchbox", { name: "Name, handle or tool" }).fill("sam");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(atPath("/search?q=sam"));
-  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText(["Synthetic Sam@synthetic-samClay, GitHub"]);
+  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText([/^Synthetic Sam@synthetic-sam.*Clay.*GitHub$/]);
 
   await page.getByRole("searchbox", { name: "Name, handle or tool" }).fill("clay");
   await page.keyboard.press("Enter");
@@ -55,6 +55,8 @@ test("a tool page shows who uses it now and who used it before, each opening the
   await expect(before.getByRole("link")).toHaveText(["Synthetic Ria@synthetic-ria · Stopped usingBuilt my first outbound lists with it."]);
   expect(await fitsWidth(page)).toBe(true);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const alongside = page.getByRole("region", { name: "Also on their pages" });
+  await expect(alongside.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "/tools/github");
   await before.getByRole("link").first().click();
   await expect(page).toHaveURL(atPath("/synthetic-ria"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Synthetic Ria");

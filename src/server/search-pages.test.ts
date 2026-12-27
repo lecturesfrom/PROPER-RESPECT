@@ -15,7 +15,12 @@ afterEach(() => vi.unstubAllEnvs());
 const search = async (params: Record<string, string> = {}) => load(renderToStaticMarkup(await SearchPage({ searchParams: Promise.resolve(params) })));
 const tool = async (slug: string, params: Record<string, string> = {}) =>
   load(renderToStaticMarkup(await ToolPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(params) })));
-const rows = ($: ReturnType<typeof load>, scope = "") => $(`${scope} ul a`).map((_, link) => [[$(link).attr("href"), $(link).text()]]).get();
+const rows = ($: ReturnType<typeof load>, scope = "") => $(`${scope} ul a`).map((_, link) => {
+  // A tool's mark is decoration: its letter is not part of what the row says.
+  const said = $(link).clone();
+  said.find('[aria-hidden="true"]').remove();
+  return [[$(link).attr("href"), said.text()]];
+}).get();
 const DASHES = ["—", "–", " - "];
 
 it("an empty search shows listed people A to Z, one box and two tabs that keep the search", async () => {
@@ -25,14 +30,14 @@ it("an empty search shows listed people A to Z, one box and two tabs that keep t
   expect($('[role="tablist"][aria-label="Search for"] [role="tab"]').map((_, tab) => [[$(tab).text(), $(tab).attr("href"), $(tab).attr("aria-selected")]]).get())
     .toEqual([["People", "/search", "true"], ["Tools", "/search?tab=tools", "false"]]);
   expect($('[role="tabpanel"] h2').text()).toBe("People with a listed page, A to Z");
-  expect(rows($)).toEqual([["/lecturesfrom", "Keegan Moody@lecturesfromGitHub, Wispr Flow"], ["/synthetic-ria", "Synthetic Ria@synthetic-riaClay"], ["/synthetic-sam", "Synthetic Sam@synthetic-samClay, GitHub"]]);
+  expect(rows($)).toEqual([["/lecturesfrom", "Keegan Moody@lecturesfromGitHubWispr Flow"], ["/synthetic-ria", "Synthetic Ria@synthetic-riaClay"], ["/synthetic-sam", "Synthetic Sam@synthetic-samClayGitHub"]]);
   expect(DASHES.filter(dash => $("main").text().includes(dash))).toEqual([]);
 });
 
 it("a search finds a person, and the Tools tab finds a tool with its counts", async () => {
   const people = await search({ q: "sam" });
   expect(people('[role="tabpanel"] h2').text()).toBe("People matching “sam”");
-  expect(rows(people)).toEqual([["/synthetic-sam", "Synthetic Sam@synthetic-samClay, GitHub"]]);
+  expect(rows(people)).toEqual([["/synthetic-sam", "Synthetic Sam@synthetic-samClayGitHub"]]);
   expect(people('[role="tab"][href="/search?q=sam&tab=tools"]').text()).toBe("Tools");
 
   const tools = await search({ q: "clay", tab: "tools" });
@@ -64,8 +69,10 @@ it("a tool page lists who uses it now and who used it before, each linking to th
   expect(rows($, 'section[aria-labelledby="used-before"]')).toEqual([["/synthetic-ria", "Synthetic Ria@synthetic-ria · Stopped usingBuilt my first outbound lists with it."]]);
   expect($('section[aria-labelledby="used-before"]').text()).toContain("Past tools count");
   expect($("main").find('a[href="/app/collection"]').text()).toBe("Add Clay to your page");
+  // The page leads on to the other tools the same people list, each with a page of its own.
+  expect(rows($, 'section[aria-labelledby="also-on-their-pages"]')).toEqual([["/tools/github", "GitHub"]]);
   // Nobody used Wispr Flow before, so its page has no empty group saying so.
-  expect((await tool("wisprflow"))("main section h2").map((_, heading) => heading.children.flatMap(child => "data" in child ? [child.data] : [])).get()).toEqual(["Uses it now"]);
+  expect((await tool("wisprflow"))("main section h2").map((_, heading) => heading.children.flatMap(child => "data" in child ? [child.data] : [])).get()).toEqual(["Uses it now", "Also on their pages"]);
   expect(DASHES.filter(dash => $("main").text().includes(dash))).toEqual([]);
   const metadata = await toolMetadata({ params: Promise.resolve({ slug: "clay" }), searchParams: Promise.resolve({}) });
   expect([metadata.title, metadata.alternates?.canonical]).toEqual(["Clay: who uses it", "https://public.example/tools/clay"]);

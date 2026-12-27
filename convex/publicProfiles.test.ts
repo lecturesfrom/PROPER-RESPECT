@@ -432,6 +432,17 @@ test("a page leads to other listed pages with the same tools, and one that isn't
   expect([await common("synthetic-abe"), await common("nobody-here"), await common("Not A Handle")]).toEqual([[], [], []]);
 });
 
+test("a tool page leads to the other tools on the same people's pages, most shared first, and never from an unlisted page", async () => {
+  const f = await searchFixture();
+  await f.publish(f.as("synthetic-sam"), [[await f.addProp(f.sam, f.clay), true], [await f.addProp(f.sam, f.github), true]]);
+  await f.publish(f.as("synthetic-ria"), [[await f.addProp(f.ria, f.clay, { status: "ARCHIVED", level: "STOPPED" }), true], [await f.addProp(f.ria, f.notion), true], [await f.addProp(f.ria, f.github), true]]);
+  const beside = (slug: string) => f.t.query(api.publicProfiles.toolsOnSamePages, { slug });
+  expect(await beside("clay")).toEqual([{ slug: "github", name: "GitHub" }, { slug: "notion", name: "Notion" }]);
+  await f.as("synthetic-ria").mutation(api.publicProfiles.setSearchListing, { listed: false });
+  expect(await beside("clay")).toEqual([{ slug: "github", name: "GitHub" }]);
+  expect([await beside("notion"), await beside("nobody-has-it"), await beside("Not A Slug")]).toEqual([[], [], []]);
+});
+
 test("a page listed before search kept lines and plain spellings gains both from the rebuild", async () => {
   const f = await searchFixture();
   await f.publish(f.as("synthetic-sam"), [[await f.addProp(f.sam, f.clay, { headline: "Where every list starts." }), true]]);

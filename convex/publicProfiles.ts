@@ -6,7 +6,7 @@ import { publicProfileValidator } from "./validators";
 import { productBrandEligibility, retainedProductBrand } from "./productBrands";
 import { projectPublicProfileV1, withHttpArtifacts } from "../src/domain/public-profile";
 import { handleSchema, RESERVED_HANDLES } from "../src/domain/handle";
-import { bySortName, COMMON_PEOPLE_READ, COMMON_TOOLS_READ, commonPages, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, NAMED_TOOL_PREFIX, SEARCH_RESULTS_MAX, searchListing, searchProblem, searchWords, TOOL_CURSOR_MAX, TOOL_PEOPLE_PAGE, PERSON_TOOLS_READ, personTools } from "../src/domain/search-listing";
+import { ALONGSIDE_PEOPLE_READ, ALONGSIDE_TOOLS_READ, toolsAlongside, bySortName, COMMON_PEOPLE_READ, COMMON_TOOLS_READ, commonPages, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, NAMED_TOOL_PREFIX, SEARCH_RESULTS_MAX, searchListing, searchProblem, searchWords, TOOL_CURSOR_MAX, TOOL_PEOPLE_PAGE, PERSON_TOOLS_READ, personTools } from "../src/domain/search-listing";
 import { chosenDisplayName } from "../src/domain/display-name";
 import { isHttpUrl } from "../src/domain/http-url";
 import { isRelationshipLevel, type RelationshipLevel } from "../src/domain/relationship-level";
@@ -458,6 +458,20 @@ export const pagesInCommon = query({
       return groups.flat().sort(bySortName).slice(0, COMMON_PEOPLE_READ);
     }));
     return commonPages(handle, rows.flat());
+  },
+});
+
+/** Other tools on the pages that list this one. Empty for a tool no listed page has. Reads a fixed, small number of rows. */
+export const toolsOnSamePages = query({
+  args: { slug: v.string() },
+  returns: v.array(v.object({ slug: v.string(), name: v.string() })),
+  handler: async (ctx, { slug }) => {
+    if (handleSchema.safeParse(slug).data !== slug) return [];
+    const groups = await Promise.all([false, true].map(usedBefore => ctx.db.query("listedCards")
+      .withIndex("by_product_people", q => q.eq("productSlug", slug).eq("usedBefore", usedBefore)).take(ALONGSIDE_PEOPLE_READ)));
+    const people = groups.flat().sort(bySortName).slice(0, ALONGSIDE_PEOPLE_READ);
+    const pages = await Promise.all(people.map(({ handle }) => ctx.db.query("listedCards").withIndex("by_handle", q => q.eq("handle", handle)).take(ALONGSIDE_TOOLS_READ)));
+    return toolsAlongside(slug, pages.flat());
   },
 });
 
