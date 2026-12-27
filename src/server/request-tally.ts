@@ -101,7 +101,8 @@ type HeaderSource = { get(name: string): string | null };
 export function isCountablePageRequest(method: string, pathname: string, headers: HeaderSource): boolean {
   if (method !== "GET") return false;
   if (NON_PAGE_PREFIXES.some(prefix => pathname.startsWith(prefix))) return false;
-  if (NON_PAGE_FILES.has(pathname)) return false;
+  // A page's own share image is read by the sites it is posted on, not by a visitor.
+  if (NON_PAGE_FILES.has(pathname) || pathname.endsWith("/share-image.png")) return false;
   const purpose = `${headers.get("purpose") ?? ""} ${headers.get("sec-purpose") ?? ""}`.toLowerCase();
   if (purpose.includes("prefetch") || purpose.includes("prerender")) return false;
   if (headers.get("next-router-prefetch") || headers.get("rsc") || headers.get("next-router-state-tree")) return false;

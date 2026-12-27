@@ -21,8 +21,8 @@ describe("public profile metadata", () => {
       vi.mocked(getPublicProfile).mockResolvedValue(e2eReferenceProfile);
       const metadata = await generateMetadata({ params: Promise.resolve({ handle: e2eReferenceProfile.handle }) });
       expect(metadata.alternates?.canonical).toBe(`${origin}/${e2eReferenceProfile.handle}`);
-      expect(metadata.openGraph).toMatchObject({ url: `${origin}/${e2eReferenceProfile.handle}`, title: e2eReferenceProfile.displayName });
-      expect(metadata.twitter).toMatchObject({ card: "summary_large_image", images: [`${origin}/share-image.png?v=20261117`] });
+      expect(metadata.openGraph).toMatchObject({ url: `${origin}/${e2eReferenceProfile.handle}`, title: "Keegan Moody: tools used now and before" });
+      expect(metadata.twitter).toMatchObject({ card: "summary_large_image", images: [expect.stringMatching(new RegExp(`^${origin}/keegan/share-image\\.png\\?v=[0-9a-f]{10}$`))] });
     },
   );
 

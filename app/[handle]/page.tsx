@@ -10,7 +10,11 @@ import { getPublicMailboxAggregate } from "@/src/data/get-public-mailbox-aggrega
 import { getListedToolSlugs } from "@/src/data/search";
 import { listedToolSlug } from "@/src/domain/search-listing";
 import { getPublicProfile } from "@/src/data/get-public-profile";
-import { publicPageMetadata } from "@/src/server/public-site";
+import { pageDescription, pageShelves, shelfCounts } from "@/src/domain/page-shelves";
+import { shareImagePath } from "@/src/server/page-share-image";
+import { publicPageMetadata, publicSiteOrigin } from "@/src/server/public-site";
+import { cardAnchor, PageTools } from "@/components/page-tools";
+import { ShareLinks } from "@/components/share-links";
 import { reportHref } from "@/src/domain/report-link";
 import styles from "./profile.module.css";
 
@@ -25,7 +29,8 @@ export async function generateMetadata({
   try {
     const profile = await getPublicProfile(handle);
     if (!profile) return { title: "Page not found", robots: { index: false, follow: false } };
-    return publicPageMetadata(profile.displayName, profile.bio, profile.handle);
+    return publicPageMetadata(`${profile.displayName}: tools used now and before`, pageDescription(profile), profile.handle,
+      { path: shareImagePath(profile), alt: `${profile.displayName}'s tooling page on Proper Respect.` });
   } catch {
     return { title: "Tooling page", robots: { index: false, follow: false } };
   }
@@ -43,6 +48,8 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
   const [retainedSources, toolPages] = await Promise.all([getPublicMailboxAggregate(profile.handle), getListedToolSlugs(profile.handle)]);
   // The request's day, so a snapshot's and a price's age read the same in the server's HTML and the visitor's browser.
   const today = new Date().toISOString().slice(0, 10);
+  const shelves = pageShelves(profile.cards);
+  const shelfList = [{ id: "using-now", title: "Using now", cards: shelves.now }, { id: "used-before", title: "Used before", cards: shelves.before }];
 
   // No app/[handle]/loading.tsx and no in-page Suspense here: either one
   // around this await would stream HTTP 200 before notFound() can set 404.
@@ -52,47 +59,57 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
       <div className="profile-context"><p>@{profile.handle} / TOOLING PAGE</p></div>
 
       <section className="stack" aria-labelledby="stack-heading">
-        <div className="section-heading">
-          <div>
-            <h1 id="stack-heading" className={styles.name}><ProfileName profile={profile} /></h1>
-            {profile.bio && <p className={styles.bio}>{profile.bio}</p>}
-            <ProfileLinks profile={profile} />
-          </div>
-          <p>{profile.cards.length.toString().padStart(2, "0")} PRODUCTS</p>
+        <div className={styles.head}>
+          <h1 id="stack-heading" className={styles.name}><ProfileName profile={profile} /></h1>
+          {profile.bio && <p className={styles.bio}>{profile.bio}</p>}
+          <ProfileLinks profile={profile} />
+          <p className={styles.counts}>{shelfCounts(shelves)}</p>
+          <PageTools cards={[...shelves.now, ...shelves.before]} />
+          {profile.cards.length > 0 && <div className={styles.share}>
+            <ShareLinks url={new URL(`/${profile.handle}`, publicSiteOrigin()).href} text={`${profile.displayName}: every tool they use, and used before.`} copyLabel="Copy link to this page" />
+          </div>}
         </div>
 
         {profile.cards.length === 0 ? (
           <div className="empty-state">
-            <h3>No published products yet.</h3>
-            <p>Draft and private records stay off this page.</p>
+            <h2>No tools here yet.</h2>
+            <p>{profile.displayName} hasn’t shared any. Private ones never show on this page.</p>
           </div>
-        ) : (
-          <div className="card-grid">
-            {profile.cards.map((card, index) => (
-              <ProductCard
-                key={`${card.product.slug}-${index}`}
-                card={card}
-                index={index}
-                goTo={card.goTo}
-                profileHandle={profile.handle}
-                today={today}
-                toolPageLink={toolPages.has(listedToolSlug(card.product) ?? "")}
-              />
-            ))}
-          </div>
-        )}
+        ) : shelfList.filter(shelf => shelf.cards.length > 0).map(shelf => (
+          <section key={shelf.id} className={styles.shelf} aria-labelledby={shelf.id}>
+            <h2 id={shelf.id} className={styles.shelfTitle}>{shelf.title} <span>{shelf.cards.length}</span></h2>
+            <div className="card-grid">
+              {shelf.cards.map(({ card, index }) => (
+                <div key={`${card.product.slug}-${index}`} id={cardAnchor(index)} className={styles.card}>
+                  <ProductCard
+                    card={card}
+                    index={index}
+                    goTo={card.goTo}
+                    profileHandle={profile.handle}
+                    today={today}
+                    toolPageLink={toolPages.has(listedToolSlug(card.product) ?? "")}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
       </section>
 
       <RetainedMailboxAggregate sources={retainedSources} />
 
-      <footer className="profile-footer">
-        <div>
-          <span>@{profile.handle}</span>
+      <section className={styles.join} aria-labelledby="join-heading">
+        <h2 id="join-heading">What do you run?</h2>
+        <p>Every tool you’ve used counts. Put yours on a page of your own.</p>
+        <div className={styles.joinLinks}>
+          <Link className={styles.joinPrimary} href="/app/collection">Make your own page</Link>
+          <Link href="/search">See what other people run</Link>
         </div>
-        <a href={reportHref(`Report proper-respect.com/${profile.handle}`)}>
-          Report this page
-        </a>
-        <Link href="/app/collection">Open your private collection →</Link>
+      </section>
+
+      <footer className={styles.foot}>
+        <span>@{profile.handle}</span>
+        <a href={reportHref(`Report proper-respect.com/${profile.handle}`)}>Report this page</a>
       </footer>
     </main>
   );

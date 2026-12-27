@@ -99,6 +99,22 @@ test("a public profile links to a report address for that page", async ({ page }
   );
 });
 
+for (const width of [DESKTOP_WIDTH, PHONE_WIDTH]) test(`a page shows what they use now apart from what they used before, and a visitor can pass it on, at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
+  await page.goto("/keegan");
+  await expect(page.getByText("2 tools in use", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Using now 2" }).getByRole("article")).toHaveCount(2);
+  await expect(page.getByRole("region", { name: /Used before/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Copy link to this page" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Share on LinkedIn (opens in a new tab)" })).toHaveAttribute("href", /public\.example%2Fkeegan/);
+  await expect(page.getByRole("link", { name: "See what other people run" })).toHaveAttribute("href", "/search");
+  await page.goto("/synthetic-ria");
+  await expect(page.getByText("1 tool used before", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Used before 1" }).getByRole("article", { name: "Clay card" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /Using now/ })).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
 test("unknown handles receive a privacy-safe not-found state", async ({
   page,
 }) => {
@@ -108,6 +124,10 @@ test("unknown handles receive a privacy-safe not-found state", async ({
     page.getByRole("heading", { name: "Nothing is published here." }),
   ).toBeVisible();
   await expect(page.getByText(/source record/i)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Make a page of your own" })).toHaveAttribute("href", "/app/collection");
+  await page.getByRole("searchbox", { name: "Name, handle or tool" }).fill("clay");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(url => url.pathname === "/search" && url.search === "?q=clay");
 });
 
 for (const handle of ["collection", "app"]) test(`existing /${handle} public profiles remain reachable`, async ({ page }, testInfo) => {
@@ -115,7 +135,7 @@ for (const handle of ["collection", "app"]) test(`existing /${handle} public pro
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1, name: `Existing ${handle} owner` })).toBeVisible();
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://public.example/${handle}`);
-  await expect(page.getByRole("link", { name: "Open your private collection →" })).toHaveAttribute("href", "/app/collection");
+  await expect(page.getByRole("link", { name: "Make your own page" })).toHaveAttribute("href", "/app/collection");
   await page.screenshot({ path: testInfo.outputPath(`2026-09-21-legacy-${handle}-profile.png`), fullPage: true });
 });
 
