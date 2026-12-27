@@ -12,7 +12,7 @@ const VIEWPORT_HEIGHT = 900;
   await context.addCookies([{ name: E2E_PROFILE_UNAVAILABLE_COOKIE, value: "1", url: baseURL! }]);
   await page.goto("/keegan");
   await expect(page.getByRole("heading", { level: 1, name: "This page couldn’t be loaded." })).toBeVisible();
-  await expect(page.getByText("No source records were exposed.")).toBeVisible();
+  await expect(page.getByText("The page is still there, so give it another try.")).toBeVisible();
   await expect(page.getByText("Server Error")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath(`2026-11-17-profile-error-${width}.png`), fullPage: true });
 
