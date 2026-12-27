@@ -286,12 +286,11 @@ export function Walkthrough({ cards, collection = "read", linesRequest = null, o
 const COLLECTION_PAGE = 25;
 
 /**
- * The walkthrough over the whole collection. It reads every page itself, with its own paging, so the sharing list
- * beside it still shows its choices a page at a time.
+ * Every saved tool, read page after page. It has its own paging, so the sharing list beside it still shows its choices a
+ * page at a time.
  */
-export function CollectionWalkthrough({ linesRequest, onPreview }: { linesRequest?: LinesRequest | null; onPreview?: () => void }) {
+export function useWholeCollection() {
   const { results, status, loadMore } = usePaginatedQuery(api.onboarding.sharingCards, {}, { initialNumItems: COLLECTION_PAGE });
   useEffect(() => { if (status === "CanLoadMore") loadMore(COLLECTION_PAGE); }, [status, loadMore]);
-  return <Walkthrough cards={results} collection={status === "Exhausted" ? "read" : status === "LoadingFirstPage" ? "starting" : "reading"}
-    linesRequest={linesRequest} onPreview={onPreview} />;
+  return { cards: results, collection: status === "Exhausted" ? "read" as const : status === "LoadingFirstPage" ? "starting" as const : "reading" as const };
 }

@@ -1540,7 +1540,19 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
 }
 
 .collection-navigation a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; }
-.collection-add { padding-block: 1rem 2.5rem; scroll-margin-top: 1rem; }
+.collection-add { padding-block: .5rem 1rem; scroll-margin-top: 1rem; }
+/* A part of the collection most people skip: one bold line until it is opened. */
+.fold { border-block-start: 1px solid var(--line); margin-block-start: 1.25rem; padding-block: .25rem; }
+.fold-trigger { width: 100%; justify-content: space-between; min-height: 52px; font-size: 1.05rem; }
+.fold-trigger:hover { text-decoration: underline; text-underline-offset: .2em; }
+.fold-trigger:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.fold-trigger::after { font-size: 1.4rem; line-height: 1; }
+.fold-hint { margin: 0 0 .75rem; max-width: 48rem; font-size: .9rem; line-height: 1.5; color: var(--secondary); }
+.fold-panel { padding-block: .5rem 1rem; }
+/* What the last save or refusal said stays on screen wherever on this long page it was pressed. */
+.collection-message { position: sticky; inset-block-start: .5rem; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block: 0 1rem; padding: .6rem .75rem; background: var(--paper); border: 3px solid var(--ink); }
+.collection-message .message { margin: 0; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.collection-message .secondary-action { padding: .5rem .9rem; }
 .collection-add h2 { font: 900 2rem var(--homepage-sans), Arial, sans-serif; margin-bottom: .5rem; }
 .collection-add > p { max-width: 48rem; line-height: 1.5; }
 /* Every control in the collection shell is at least a 44px tap target; brand cards keep their own sizes. */

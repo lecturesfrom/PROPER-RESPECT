@@ -140,9 +140,9 @@ test.each([
     hasClaimedPublicIdentity: claimed, hasPublicationAtCurrentHandle: published,
   };
   const html = render();
-  const navigationStart = html.indexOf('<nav class="collection-navigation"');
+  const navigationStart = html.indexOf('<nav aria-label="Your collection workspace"');
   const navigation = html.slice(navigationStart, html.indexOf("</nav>", navigationStart));
-  expect(navigation.split('href="#').slice(1).map(link => link.slice(0, link.indexOf('"')))).toEqual(["build-stack", "private-collection-title", "add-product", "collection-profile", "collection-sharing", "collection-sources"]);
+  expect(navigation.split('href="#').slice(1).map(link => link.slice(0, link.indexOf('"')))).toEqual(["build-stack", "private-collection-title", "collection-profile", "share-all", "private-collection-title", "collection-sources", "collection-data"]);
   const main = html.slice(html.indexOf("</nav>", navigationStart));
   const positions = firstRunSections.map(marker => main.indexOf(marker));
   expect(positions.every(position => position >= 0)).toBe(true);
@@ -185,7 +185,7 @@ test("private collection and simple owner-described product entry precede option
   const html = render();
   expect(html).toContain("Add a tool");
   expect(html.indexOf("Add a tool")).toBeLessThan(html.indexOf('id="collection-profile"'));
-  expect(html).toContain("Name a tool and choose how you use it.");
+  expect(html).toContain("Add one tool with a note");
   expect(html).not.toContain('name="slug"');
   expect(html).not.toMatch(/name="website"[^>]*required/);
   expect(html).toContain("Preview sharing");
@@ -283,10 +283,11 @@ test.each([
   }
   if (publication === true) {
     expect(html).toMatch(/<a href="\/current"[^>]*>Open current public page/);
-    expect(html).toContain("Copy profile link");
+    expect(html).toContain('aria-label="Your live page"');
+    expect(html).toContain(">Copy link</button>");
   } else {
     expect(html).not.toContain("Open current public page");
-    expect(html).not.toContain("Copy profile link");
+    expect(html).not.toContain('aria-label="Your live page"');
   }
   if (publication === false) expect(html).toContain("Nothing is published at /current yet.");
   else expect(html).not.toContain("Nothing is published at /current yet.");
@@ -300,11 +301,11 @@ test("absent identity capability keeps sharing disabled without claiming a publi
     cards: [], connectors: [], drafts: [], evidence: [], privateInventoryAvailable: true,
   };
   const html = render();
-  expect(html).toContain("Public identity status is unavailable. Reload before previewing sharing.");
+  expect(html).toContain("We couldn&#x27;t check your page address. Reload before previewing.");
   expect(html).toMatch(/<button[^>]*disabled[^>]*>Preview sharing<\/button>/);
   expect(html).toContain("Nothing is published yet.");
   expect(html).not.toContain("Nothing is published at /current yet.");
-  expect(html).not.toContain("Set up your public identity");
+  expect(html).not.toContain("Ready to preview a public page?");
   expect(html).not.toContain("Open current public page");
 });
 

@@ -75,7 +75,7 @@ export const deleteMyAccount = mutation({
     const mailboxes = await ctx.db.query("mailboxAccounts").withIndex("by_owner", q => q.eq("ownerId", user._id)).collect();
     // Disconnecting asks Google to withdraw this app's access, which needs the saved credential this would erase.
     if (mailboxes.some(mailbox => mailbox.status !== "DISCONNECTED" || (mailbox.revocationPending?.until ?? 0) > Date.now())) {
-      throw userError("Disconnect your mailbox in Sources first, so Google removes this app's access. Then delete your account.");
+      throw userError("Disconnect your mailbox under Bring in your usage first, so Google removes this app's access. Then delete your account.");
     }
     await deletePublicPage(ctx, user);
     const [subscriptions, secrets, sites] = await Promise.all([

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { openFolds } from "./folds";
 
 for (const width of [1280, 390]) for (const theme of ["light", "dark"]) test(`focused relationship keeps evidence independent and save explicit at ${width}px in ${theme}`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 1000 });
@@ -271,6 +272,7 @@ test("retrying a lost save response reuses the same operation identity", async (
 
 test("owner-described product entry needs no website or telemetry and retries without inventing owner decisions", async ({ page }) => {
   await page.goto("/evidence-fixture/inventory");
+  await openFolds(page);
   await page.getByLabel("Product name", { exact: true }).fill("An occasional tool");
   await expect(page.getByLabel("How do you use it?", { exact: true })).toHaveValue("");
   await page.getByLabel("How do you use it?", { exact: true }).selectOption("LATER");
@@ -282,7 +284,7 @@ test("owner-described product entry needs no website or telemetry and retries wi
   await expect(page.getByLabel("Product name", { exact: true })).toHaveValue("An occasional tool");
   await page.getByRole("button", { name: "Save tool privately", exact: true }).click();
   await expect(page.getByText("Saved privately. Review the card", { exact: false })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Review your collection", exact: true })).toHaveAttribute("href", "#private-collection-title");
+  await expect(page.getByRole("link", { name: "See your tools", exact: true })).toHaveAttribute("href", "#private-collection-title");
   const operations = (await page.getByLabel("Synthetic add operations").textContent())!.trim().split(/\s+/);
   expect(operations).toHaveLength(2);
   expect(operations[0]).toBe(operations[1]);

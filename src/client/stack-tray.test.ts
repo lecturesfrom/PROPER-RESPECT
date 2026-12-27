@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { addedMessage, directoryNote, emptyTray, TRAY_LEVELS, nextActiveOption, resolveTypedWhenReady, saveAttempt, saveButtonLabel, savedMessage, savedNextStep, TRAY_LIMIT, TYPED_NAME_MAX, trayPicks, trayReducer, type Tray, type TrayEntry } from "./stack-tray";
-import { resolveTypedPick } from "./typed-pick";
+import { addedMessage, directoryNote, emptyTray, listedNames, pasteList, TRAY_LEVELS, nextActiveOption, resolveTypedWhenReady, saveAttempt, saveButtonLabel, savedMessage, savedNextStep, TRAY_LIMIT, TYPED_NAME_MAX, trayPicks, trayReducer, type Tray, type TrayEntry } from "./stack-tray";
+import { resolveListedName, resolveTypedPick } from "./typed-pick";
 
 const windsurf: TrayEntry = { slug: "windsurf", name: "Windsurf", domain: "windsurf.com" };
 const firecrawl: TrayEntry = { slug: "firecrawl", name: "Firecrawl", domain: "firecrawl.dev" };
@@ -12,9 +12,9 @@ const CREATED = 4;
 const SAVED = 6;
 const FIELD_NOTES_KEY = 'typed:["field notes","field-notes.example"]';
 
-test("a starter set adds its entries as used weekly, skipping saved products and ones already listed", () => {
+test("a list adds its tools as used weekly, skipping saved products and ones already listed", () => {
   const listed = trayReducer(emptyTray, { type: "addEntry", entry: clay, held: [] });
-  const tray = trayReducer(listed, { type: "addStarterSet", entries: [firecrawl, clay, vercel], held: ["vercel"] });
+  const tray = trayReducer(listed, { type: "addMany", picks: [{ kind: "directory", entry: firecrawl }, { kind: "directory", entry: clay }, { kind: "directory", entry: vercel }], held: ["vercel"] });
   expect(tray.items).toEqual([
     { key: "directory:clay", kind: "directory", slug: "clay", name: "Clay", domain: "clay.com", status: "ACTIVE", level: "WEEKLY" },
     { key: "directory:firecrawl", kind: "directory", slug: "firecrawl", name: "Firecrawl", domain: "firecrawl.dev", status: "ACTIVE", level: "WEEKLY" },
@@ -119,7 +119,7 @@ test("a level and removal change only the named item, picks send the level with 
 
 test("the tray holds at most the server's limit and says how many it left out", () => {
   const entries = Array.from({ length: TRAY_LIMIT + OVER_LIMIT }, (_, index) => ({ slug: `tool-${index}`, name: `Tool ${index}`, domain: `tool${index}.example` }));
-  const tray = trayReducer(emptyTray, { type: "addStarterSet", entries, held: [] });
+  const tray = trayReducer(emptyTray, { type: "addMany", picks: entries.map(entry => ({ kind: "directory" as const, entry })), held: [] });
   expect(tray.items).toHaveLength(TRAY_LIMIT);
   expect(tray.lastAdded).toEqual({ added: TRAY_LIMIT, alreadySaved: 0, alreadyListed: 0, overLimit: OVER_LIMIT });
   expect(addedMessage(tray.lastAdded!)).toBe("Added 100 to your list. Your list holds 100 tools. Save these first, then add the rest.");
@@ -181,7 +181,7 @@ test("a typed pick is refused until the directory can resolve it", () => {
 
 test("when the product list fails to load, every message says to reload and none offers adding by name", () => {
   expect(directoryNote("failed")).toBe("The product list did not load. Reload the page to try again.");
-  expect(directoryNote("loading")).toBe("Loading starter sets…");
+  expect(directoryNote("loading")).toBe("Loading the product list…");
   expect(resolveTypedWhenReady(null, "Portal", undefined, "failed"))
     .toEqual({ kind: "refused", message: "The product list did not load. Reload the page to try again." });
 });
@@ -200,4 +200,37 @@ test("after a save the next step is the walkthrough when a tool was added, and s
   expect(savedNextStep({ saved: 1, created: 0, confirmed: 1, unchanged: 0 })).toEqual({ href: "#walkthrough", label: "Next: go through your tools one at a time" });
   // Nothing new: the walkthrough may have nothing waiting and no section on the page, so the link goes to sharing.
   expect(savedNextStep({ saved: 2, created: 0, confirmed: 0, unchanged: 2 })).toEqual({ href: "#share-all", label: "Next: share your stack" });
+});
+
+test("a typed or pasted list is split into its names once each, and one name is not a list", () => {
+  expect(listedNames("Notion, figma;Spotify\n- Notion\n2. Procreate\n• OBS Studio,,")).toEqual(["Notion", "figma", "Spotify", "Procreate", "OBS Studio"]);
+  expect(listedNames("DaVinci Resolve")).toEqual([]);
+  expect(listedNames(`Notion, ${"x".repeat(TYPED_NAME_MAX + 1)}`)).toEqual(["Notion"]);
+});
+
+test("a pasted list replaces what is selected, keeps the rest, and one name pastes as it is", () => {
+  expect(pasteList("", 0, 0, "Notion\r\nFigma\r\n")).toBe("Notion, Figma");
+  expect(pasteList("video editor", 0, 12, "Notion\nFigma")).toBe("Notion, Figma");
+  expect(pasteList("Clay, ", 6, 6, "Notion\nFigma")).toBe("Clay, Notion, Figma");
+  expect(pasteList("Clay, old, Exa", 6, 9, "Notion\nFigma")).toBe("Clay, Notion, Figma, Exa");
+  expect(pasteList("", 0, 0, "Notion\nNotion")).toBe("Notion");
+  expect(pasteList("", 0, 0, "Notion\n")).toBeUndefined();
+});
+
+test("a listed web address is the product whose page it is under, never a neighbour on the same domain", () => {
+  const named = (text: string) => { const pick = resolveListedName(text); return pick.kind === "directory" ? pick.entry.slug : pick.name; };
+  expect(named("https://docs.google.com/spreadsheets/d/1/edit")).toBe("google-sheets");
+  expect(named("docs.google.com/spreadsheets/d/1?next=https://example.com")).toBe("google-sheets");
+  expect(named("docs.google.com")).toBe("google-docs");
+  expect(named("https://www.figma.com/")).toBe("figma");
+  expect(named("docs.google.com/something-new")).toBe("docs.google.com/something-new");
+  expect(named("Node.js things.")).toBe("Node.js things.");
+});
+
+test("a listed name joins as the product it names by name, alias or website, and says how many joined as typed", () => {
+  const picks = ["excel", "GitHub", "github.com", "Quillwright"].map(resolveListedName);
+  expect(picks.map(pick => pick.kind === "directory" ? pick.entry.slug : pick.name)).toEqual(["microsoft-excel", "github", "github", "Quillwright"]);
+  const tray = trayReducer(emptyTray, { type: "addMany", picks, held: [] });
+  expect(tray.lastAdded).toEqual({ added: 3, alreadySaved: 0, alreadyListed: 1, overLimit: 0, byName: 1 });
+  expect(addedMessage(tray.lastAdded!)).toBe("Added 3 to your list. 1 already in your list. 1 isn't in our product list, so its card shows the name as you typed it.");
 });

@@ -1,0 +1,19 @@
+/* The moment a page goes up: the yellow bill, the bump, and the ways to pass the link on. */
+.live { --share-solid: #000; --share-solid-text: #fff; --focus-ring: #d1004f; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 17rem); align-items: stretch; margin-block: 1rem; background: #ffe600; color: #000; border: 3px solid #000; overflow: hidden; }
+.strip { --share-solid: #000; --share-solid-text: #fff; --focus-ring: #d1004f; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; margin-block: 0 1rem; padding: .9rem 1rem; background: #ffe600; color: #000; border: 3px solid #000; }
+.words { display: grid; align-content: center; gap: .9rem; min-width: 0; padding: clamp(1.1rem, 3vw, 2rem); }
+.live h4 { margin: 0; font: 900 clamp(2.2rem, 6vw, 4rem)/.88 var(--homepage-sans), Arial, sans-serif; font-stretch: 62%; text-transform: uppercase; }
+.live h4:focus-visible { outline: 3px solid #d1004f; outline-offset: 4px; }
+.address { margin: 0; font-size: 1.05rem; font-weight: 700; overflow-wrap: anywhere; }
+.address a { color: #000; text-underline-offset: .2em; }
+.art { width: 100%; height: 100%; min-height: 9rem; object-fit: cover; object-position: 48% 50%; border-inline-start: 3px solid #000; }
+@media (max-width: 640px) {
+  .live { grid-template-columns: minmax(0, 1fr); }
+  .art { height: 11rem; border-inline-start: 0; border-block-end: 3px solid #000; order: -1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live[data-fresh] { animation: land .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .live[data-fresh] .art { animation: bump .5s .15s cubic-bezier(.2, 1.6, .4, 1) both; }
+  @keyframes land { from { transform: translateY(1.25rem) rotate(-1.2deg); } }
+  @keyframes bump { from { transform: scale(1.25); } }
+}
