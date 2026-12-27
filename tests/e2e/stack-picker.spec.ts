@@ -160,7 +160,8 @@ async function noAxeViolations(browserPage: Page) {
   await share.getByRole("button", { name: "Preview your page" }).click();
   await expect(share.getByRole("status")).toHaveText(`Preview ready. ${SHARED} card will be shared. ${STAYING_PRIVATE} will stay private until you fix them.`);
   await expect(share.getByRole("listitem").filter({ hasText: "Bad Link Tool" })).toHaveText("Bad Link Tool stays private: its saved link is not a public web address. Fix the link in your collection.");
-  await expect(share.getByRole("listitem").filter({ hasText: "Clay stays" })).toHaveText("Clay stays private: it has no line yet. Open it in your collection and add what it helps you do.");
+  // Every tool waiting for a line is named once, together, not one sentence each.
+  await expect(share.getByRole("listitem").filter({ hasText: "Clay" })).toHaveText(/^.*Clay.* stay private: they have no line yet\. Open each in your collection and add what it helps you do\.$/);
   const preview = share.getByRole("region", { name: "Your visitor’s view" });
   await expect(preview.locator("article.product-card")).toHaveCount(SHARED);
   await expect(preview).toContainText("@synthetic-stack");
