@@ -69,18 +69,8 @@ export async function draftRelease({ repository, git, api }) {
   const tag = latestTag(git("tag", "--list", "v*").split("\n"));
   if (tag === null) throw new Error("There is no vX.Y.Z tag to count from.");
 
-  const findDraft = async () => (await api("GET", `/repos/${repository}/releases?per_page=100`))
-    .find(release => release.draft === true && release.author?.login === DRAFT_AUTHOR);
-
   // First-parent: only commits that were themselves the tip of main.
   const unreleased = git("rev-list", "--first-parent", `${tag}..origin/main`).split("\n").filter(Boolean);
-  if (unreleased.length === 0) {
-    // Everything was released another way, such as a tag pushed by hand, so a
-    // draft still waiting would offer the same code again.
-    const leftover = await findDraft();
-    if (leftover) await api("DELETE", `/repos/${repository}/releases/${leftover.id}`);
-    return `Everything on main is already in ${tag}.`;
-  }
   const { workflow_runs: runs } = await api(
     "GET",
     `/repos/${repository}/actions/workflows/verify.yml/runs?branch=main&event=push&status=success&per_page=100`,
@@ -108,7 +98,8 @@ export async function draftRelease({ repository, git, api }) {
     body: releaseNotes(commits, sha),
   };
 
-  const draft = await findDraft();
+  const releases = await api("GET", `/repos/${repository}/releases?per_page=100`);
+  const draft = releases.find(candidate => candidate.draft === true && candidate.author?.login === DRAFT_AUTHOR);
   try {
     if (draft) {
       // An update never sends `draft`, so it can't take down a release the owner
@@ -149,7 +140,7 @@ function githubApi(token) {
       const message = `GitHub answered ${response.status} to ${method} ${path}: ${await response.text()}`;
       throw Object.assign(new Error(message), { status: response.status });
     }
-    return response.status === 204 ? null : response.json();
+    return response.json();
   };
 }
 

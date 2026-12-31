@@ -88,17 +88,12 @@ test("a commit that did not pass as a push to main is never drafted", async t =>
   }
 });
 
-test("when everything is released, only its own leftover draft is removed", async t => {
+test("nothing is written when main holds nothing new, even with a draft left over", async t => {
   const repository = repositoryWith([], t);
-  for (const [releases, expected] of [
-    [[], []],
-    [[{ ...ownDraft, draft: false }, { ...ownDraft, author: { login: "owner" } }], []],
-    [[ownDraft], [["DELETE", "/repos/o/r/releases/7"]]],
-  ]) {
-    const github = githubWith({ passed: [repository.git("rev-parse", "HEAD").trim()], releases });
-    assert.equal(await run(repository, github), "Everything on main is already in v0.3.10.");
-    assert.deepEqual(github.writes.map(write => [write.method, write.path]), expected);
-  }
+  const github = githubWith({ passed: [repository.git("rev-parse", "HEAD").trim()], releases: [ownDraft] });
+  assert.equal(await run(repository, github), "Nothing new on main has passed its checks since v0.3.10.");
+  // It never deletes: the owner could be publishing that draft at the same moment.
+  assert.deepEqual(github.writes, []);
 });
 
 test("its own draft is updated in place, without a draft field that could unpublish a release", async t => {
