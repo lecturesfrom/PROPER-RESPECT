@@ -4,7 +4,7 @@ import { startBacked, startProofLines, startProofSchema } from "./start-proof";
 
 const clay = { slug: "clay", name: "Clay", domain: "clay.com" };
 const mail = (id: string, date: string, from: string, subject: string, extra: Partial<StartEvidence> = {}): StartEvidence => ({
-  id, route: "DIRECT_API", issuer: "GOOGLE", observations: [],
+  id, route: "DIRECT_API", issuer: "GOOGLE", observations: [], senderChecked: true,
   payload: JSON.stringify({ id, internalDate: String(Date.parse(date)), headers: { from, subject, date: null } }), ...extra,
 });
 
@@ -50,6 +50,16 @@ describe("what an email shows about when someone started", () => {
     expect(classifyStartMail(stripe, { from: "Stripe <receipts@stripe.com>", subject: "Your receipt from Clay Labs #1" })).toBeNull();
     expect(classifyStartMail(stripe, { from: "Stripe <billing@stripe.com>", subject: "Your Stripe invoice" })).toBe("BILL");
   });
+  it("counts a payment tool's own sign up, though it never counts one it sends for another tool", () => {
+    const stripe = { slug: "stripe", name: "Stripe", domain: "stripe.com" };
+    expect(classifyStartMail(stripe, { from: "Stripe <hello@stripe.com>", subject: "Welcome to Stripe" })).toBe("SIGNUP");
+    expect(classifyStartMail(stripe, { from: "Stripe <hello@stripe.com>", subject: "Welcome to Clay" })).toBeNull();
+  });
+  it("needs the tool's name when its address is only a page on a wider company's site", () => {
+    const claudeCode = { slug: "claude-code", name: "Claude Code", domain: "claude.com" };
+    expect(classifyStartMail(claudeCode, { from: "Claude <billing@claude.com>", subject: "Your Claude Pro receipt" })).toBeNull();
+    expect(classifyStartMail(claudeCode, { from: "Claude <billing@claude.com>", subject: "Your Claude Code receipt" })).toBe("BILL");
+  });
   it("never counts a sender anyone can have", () => {
     const own = { slug: "manual-1", name: "My Tool", domain: "gmail.com" };
     expect(classifyStartMail(own, { from: "Me <me@gmail.com>", subject: "Your receipt from My Tool" })).toBeNull();
@@ -81,6 +91,9 @@ describe("adding the evidence up", () => {
   });
   it("counts only what a provider handed over, never what the owner typed or uploaded", () => {
     expect(summarizeStartProof(clay, [{ ...rows[1], route: "UPLOAD" }, { ...rows[1], route: "OWNER_TESTIMONY" }, { ...rows[1], issuer: "OWNER_SUPPLIED_SANITIZED_EXPORT" }, { ...rows[1], route: undefined }])).toBeNull();
+  });
+  it("counts no mail whose sender wasn't confirmed", () => {
+    expect(summarizeStartProof(clay, rows.map(row => ({ ...row, senderChecked: undefined })))).toBeNull();
   });
   it("skips a payload it can't read", () => {
     expect(summarizeStartProof(clay, [{ ...rows[1], payload: "{" }, { ...rows[1], payload: "null" }, { ...rows[1], payload: JSON.stringify({ internalDate: "soon", headers: { from: "Clay <billing@clay.com>", subject: "Your receipt" } }) }])).toBeNull();

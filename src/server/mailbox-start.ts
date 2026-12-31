@@ -1,5 +1,6 @@
 import type { RawSignal } from "../domain/discovery";
-import { readStartMail, startMailQueries, type StartMailKind, type StartProduct } from "../domain/start-evidence";
+import { senderAuthenticated } from "../domain/mailbox-sender";
+import { billSender, readStartMail, startMailQueries, type StartMailKind, type StartProduct } from "../domain/start-evidence";
 import { BASE, cursorValue, idPattern, MailboxCursorError, object, readHeaders, requestJson, signalFromMessage } from "./mailbox-gmail";
 
 // Gmail lists newest first and can't be asked for the oldest, so a search lists ids alone, which is cheap, and reads
@@ -35,10 +36,19 @@ async function listIds(query: string, token: string, fetcher: typeof fetch): Pro
   return { ids: [...new Set(ids)], whole: false };
 }
 
+/** Whether Gmail confirmed this message's sender. Any other mail could be written by anyone, the owner included. */
+function confirmedSender(message: unknown): boolean {
+  const headers = object(object(message).payload).headers;
+  const values = (name: string) => (Array.isArray(headers) ? headers : []).map(object)
+    .flatMap(header => typeof header.name === "string" && header.name.toLowerCase() === name && typeof header.value === "string" ? [header.value] : []);
+  const host = billSender(values("from")[0] ?? "");
+  return host !== null && senderAuthenticated(host, values("authentication-results"));
+}
+
 /**
  * Finds one tool's first and latest bill and its sign up email, at the owner's press. It reads the same three headers as
- * discovery, never a message's text, and hands back at most three originals. `whole` is false when the mailbox holds
- * more matching mail than one search lists, so an older bill may exist.
+ * discovery and Gmail's own check of the sender, never a message's text, and hands back at most three originals. `whole`
+ * is false when some matching mail went unread, so an older bill may exist.
  */
 export async function findStartMail(
   input: { accessToken: string; providerAccountId: string; product: StartProduct }, fetcher: typeof fetch = fetch,
@@ -48,13 +58,13 @@ export async function findStartMail(
   async function firstOf(ids: readonly string[], kind: StartMailKind): Promise<StartMailCapture | undefined> {
     for (const id of ids) {
       // A lone bill is both the first and the latest, so it is read once.
-      const message = read.has(id) ? read.get(id) : await readHeaders(id, input.accessToken, fetcher);
+      const message = read.has(id) ? read.get(id) : await readHeaders(id, input.accessToken, fetcher, ["Authentication-Results"]);
       read.set(id, message);
       // The search leaves these out. Checked again, because mail the owner wrote proves nothing about them.
       const labels = object(message).labelIds;
       if (Array.isArray(labels) && (labels.includes("SENT") || labels.includes("DRAFT"))) continue;
       const { signal, unknown } = signalFromMessage(message, id, input.providerAccountId, true);
-      if (signal && readStartMail(input.product, signal.payload)?.kind === kind) return { kind, signal, ...(unknown ? { unknown } : {}) };
+      if (signal && readStartMail(input.product, signal.payload)?.kind === kind && confirmedSender(message)) return { kind, signal, ...(unknown ? { unknown } : {}) };
     }
     return undefined;
   }
@@ -62,8 +72,12 @@ export async function findStartMail(
   const billed = await listIds(bills, input.accessToken, fetcher);
   const signed = signUps === null ? { ids: [], whole: true } : await listIds(signUps, input.accessToken, fetcher);
   const firstBill = await firstOf(billed.ids.slice(-OLDEST_READ).reverse(), "BILL");
-  const lastBill = firstBill && await firstOf(billed.ids.slice(0, NEWEST_READ), "BILL");
+  // Looked for whatever the oldest showed: a recent bill still proves something when the old mail is all failed payments.
+  const lastBill = await firstOf(billed.ids.slice(0, NEWEST_READ), "BILL");
   const signUp = await firstOf(signed.ids.slice(-OLDEST_READ).reverse(), "SIGNUP");
+  // The ends were read. With nothing found at the old end, the mail between them may still hold one.
+  const reached = (capture: StartMailCapture | undefined, listed: number, sample: number) => capture !== undefined || listed <= sample;
+  const whole = billed.whole && signed.whole && reached(firstBill, billed.ids.length, OLDEST_READ) && reached(signUp, signed.ids.length, OLDEST_READ);
   const found = [signUp, firstBill, lastBill].filter(capture => capture !== undefined);
-  return { captures: [...new Map(found.map(capture => [capture.signal.sourceRecordId, capture])).values()], readCount: read.size, whole: billed.whole && signed.whole };
+  return { captures: [...new Map(found.map(capture => [capture.signal.sourceRecordId, capture])).values()], readCount: read.size, whole };
 }

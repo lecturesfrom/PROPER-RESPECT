@@ -73,7 +73,7 @@ export function InventoryFixture() {
   const startProof: StartProofSource | undefined = startState ? { state: startState, mailboxes: [{ accountId: "synthetic-mailbox", generation: 1, label: "synthetic@example.test" }],
     onFind: async () => {
       setStartState(current => ({ shown: current?.shown ?? false, found: { startedBy: "2023-03-02", proof: { signedUp: { month: "2023-03", from: "EMAIL" }, firstBill: "2023-06", lastBill: "2026-12" } } }));
-      return { found: 3, whole: true };
+      return { found: 3, removed: 0, whole: true };
     } } : undefined;
   const [comparison, setComparison] = useState(false);
   const [correctionNotice, setCorrectionNotice] = useState("");

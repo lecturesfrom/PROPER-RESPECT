@@ -293,6 +293,8 @@ export default defineSchema({
     text: v.optional(v.string()),
     label: v.optional(v.string()),
     rawEvidenceId: v.optional(v.id("rawEvidence")),
+    // The mailbox's provider confirmed this email's sender. Only such mail can back a start date.
+    senderChecked: v.optional(v.boolean()),
   })
     .index("by_prop", ["propId"])
     .index("by_rawEvidenceId", ["rawEvidenceId"])

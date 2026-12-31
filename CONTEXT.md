@@ -81,7 +81,8 @@ PROPER-RESPECT does not rely on one universal usage oracle. Proof is a ladder of
 **Start proof** (owner direction, 2026-12-31: people shouldn't be able to lie about
 when they started). A start date is the linker's word unless their own accounts
 reach it: a bill or a sign up email in their connected mailbox, or the date GitHub
-gives for their account. Typed text and uploaded files don't count. A card shows
+gives for their account. Typed text, uploaded files and mail whose sender Gmail
+didn't confirm don't count. A card shows
 the proof only when the linker chooses to, as a kind and a month. A year the
 proof doesn't reach says "On their word" on the card's back. It proves they had the
 tool by then, never how much they used it, so it stays apart from Respect.

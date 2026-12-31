@@ -1,6 +1,7 @@
 import type { EvidenceObservation } from "./evidence-claims.ts";
 import { senderDomain } from "./mailbox-sender.ts";
 import { directoryDomainOwner, directoryEntry } from "./product-directory.ts";
+import { DIRECTORY_ENTRIES } from "./product-directory-entries.ts";
 import type { StartProof } from "./start-proof.ts";
 
 // Reads the evidence behind start-proof.ts: which emails are a tool's bill or sign up, and what a tool's originals add up to.
@@ -10,6 +11,8 @@ export type StartMailKind = "BILL" | "SIGNUP";
 /** One stored original, as the backend holds it. */
 export type StartEvidence = Readonly<{
   id: string; route?: string; issuer?: string; payload?: string; observations?: readonly EvidenceObservation[];
+  /** The mailbox's own provider confirmed the sender when this was found (senderAuthenticated). Mail proves nothing without it. */
+  senderChecked?: boolean;
 }>;
 
 // Companies that send other businesses' bills. Theirs count only when the subject names the tool.
@@ -48,6 +51,15 @@ export function billSender(from: string): string | null {
   return senderDomain(from.replace(/^\s*"(?:[^"\\\r\n]|\\.)*"\s*(?=<)/, ""));
 }
 
+/** Whether another product has this address too, so mail from it doesn't say which one it is about. */
+function sharedDomain(product: StartProduct, domain: string): boolean {
+  if (BILLED_AS[product.slug]?.domains?.includes(domain)) return true;
+  const owner = directoryDomainOwner(domain);
+  if (owner) return owner.slug !== product.slug;
+  // claude.com is no tool's home page, but Claude Code lives there and Claude is billed from it.
+  return DIRECTORY_ENTRIES.some(entry => entry.domain === domain && new URL(entry.website).pathname !== "/");
+}
+
 /** What an email's sender and subject show about having the tool, or null when they show nothing. */
 export function classifyStartMail(product: StartProduct, mail: Readonly<{ from: string; subject: string }>): StartMailKind | null {
   const host = billSender(mail.from);
@@ -56,11 +68,12 @@ export function classifyStartMail(product: StartProduct, mail: Readonly<{ from: 
   const biller = BILLING_SENDERS.some(domain => under(host, domain));
   if (!own && !biller) return null;
   // The tool's own address is enough only when no other product has it: github.com mail is about GitHub, not Copilot.
-  const shared = own !== undefined && ((directoryDomainOwner(own)?.slug ?? product.slug) !== product.slug || BILLED_AS[product.slug]?.domains?.includes(own));
+  const shared = own !== undefined && sharedDomain(product, own);
   const subject = words(mail.subject);
   if ((biller || shared) && !names(product).some(name => subject.includes(words(name)))) return null;
   if (BILL.test(mail.subject) && !NOT_A_BILL.test(mail.subject)) return "BILL";
-  return own && !biller && SIGN_UP.test(mail.subject) && !NOT_A_SIGN_UP.test(mail.subject) ? "SIGNUP" : null;
+  // A billing company can say who was paid, never who signed up, except for its own accounts.
+  return own && SIGN_UP.test(mail.subject) && !NOT_A_SIGN_UP.test(mail.subject) ? "SIGNUP" : null;
 }
 
 /** The searches the owner starts for one tool. They find the same headers the discovery reader keeps, and nothing else. */
@@ -103,7 +116,7 @@ function factsIn(product: StartProduct, row: StartEvidence): Fact[] {
   if (row.issuer === "GITHUB" && product.slug === "github") return (row.observations ?? []).flatMap(observation =>
     observation.kind === "SIGNUP" && observation.scope === "PERSONAL" ? [{ kind: "SIGNUP" as const, from: "GITHUB" as const, date: observation.date, id: row.id }] : []);
   if (row.issuer !== "GOOGLE" && row.issuer !== "MICROSOFT") return [];
-  const mail = readStartMail(product, row.payload);
+  const mail = row.senderChecked ? readStartMail(product, row.payload) : null;
   return mail ? [{ ...mail, from: "EMAIL", id: row.id }] : [];
 }
 

@@ -29,11 +29,11 @@ export function requestJson(url: URL, token: string, fetcher: typeof fetch): Pro
   }, fetcher);
 }
 
-/** The sender, subject and date of one message, and nothing else. */
-export function readHeaders(id: string, token: string, fetcher: typeof fetch): Promise<unknown> {
+/** The sender, subject and date of one message, and nothing else but a header its reader names. */
+export function readHeaders(id: string, token: string, fetcher: typeof fetch, also: readonly string[] = []): Promise<unknown> {
   const url = new URL(`${BASE}/${encodeURIComponent(id)}`);
   url.searchParams.set("format", "metadata");
-  for (const name of ["From", "Subject", "Date"]) url.searchParams.append("metadataHeaders", name);
+  for (const name of ["From", "Subject", "Date", ...also]) url.searchParams.append("metadataHeaders", name);
   return requestJson(url, token, fetcher);
 }
 

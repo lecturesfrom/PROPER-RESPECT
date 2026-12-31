@@ -104,7 +104,7 @@ export const persistStart = internalMutation({
     captures: v.array(v.object({ signal: rawSignalValidator,
       unknown: v.optional(v.object({ sourceRecordId: v.string(), senderDomain: v.optional(v.string()) })) })),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ kept: number; removed: number }> => {
     const account = await ctx.db.get(args.accountId);
     if (!account) throw new Error("Mailbox unavailable.");
     requireMailboxGeneration(account, args.expectedGeneration);
@@ -117,6 +117,7 @@ export const persistStart = internalMutation({
     if (!prop || !product || prop.userId !== account.ownerId) throw new Error("Relationship unavailable.");
     if (args.captures.length > START_CAPTURES) throw new Error("Mailbox batch exceeds its identity or record limit.");
     const timestamp = new Date(now).toISOString();
+    let removed = 0;
     for (const { signal, unknown } of args.captures) {
       requireMailboxCapture(account, signal);
       const mail = readStartMail(product, signal.payload);
@@ -124,7 +125,7 @@ export const persistStart = internalMutation({
       const dedupKey = JSON.stringify(["source-v1", account.evidenceSourceId, ["record", signal.sourceRecordId]]);
       const existing = await ctx.db.query("rawEvidence").withIndex("by_dedup_key", q => q.eq("dedupKey", dedupKey)).unique();
       if (existing && (existing.userId !== account.ownerId || existing.evidenceSourceId !== account.evidenceSourceId)) throw new Error("Mailbox original ownership mismatch.");
-      if (existing?.deletedAt) continue;
+      if (existing?.deletedAt) { removed++; continue; }
       // Stored as discovery stores it, so a later scan of the same message finds this original instead of a conflict.
       const rawEvidenceId = existing?._id ?? await ctx.db.insert("rawEvidence", {
         evidenceSourceId: account.evidenceSourceId, userId: account.ownerId, payload: signal.payload, observations: signal.observations,
@@ -132,7 +133,9 @@ export const persistStart = internalMutation({
         capturedAt: signal.capturedAt, dedupKey, sourceRecordId: signal.sourceRecordId,
       });
       const proof = await ctx.db.query("proofs").withIndex("by_propId_and_rawEvidenceId", q => q.eq("propId", prop._id).eq("rawEvidenceId", rawEvidenceId)).first();
-      if (!proof) await ctx.db.insert("proofs", { propId: prop._id, rawEvidenceId, type: mail.kind === "BILL" ? "RECEIPT" : "EMAIL_EVIDENCE",
+      // The search hands over only mail whose sender the provider confirmed. Discovery doesn't check that.
+      if (proof && !proof.senderChecked) await ctx.db.patch(proof._id, { senderChecked: true });
+      if (!proof) await ctx.db.insert("proofs", { propId: prop._id, rawEvidenceId, senderChecked: true, type: mail.kind === "BILL" ? "RECEIPT" : "EMAIL_EVIDENCE",
         label: mail.kind === "BILL" ? "Bill found in your mailbox" : "Sign up email found in your mailbox" });
       if (!unknown) continue;
       // Its sender names no listed tool, so discovery would ask about it later. This search already answered that.
@@ -143,6 +146,7 @@ export const persistStart = internalMutation({
     }
     await ctx.db.patch(job._id, { status: "COMPLETE", updatedAt: timestamp });
     await ctx.db.patch(account._id, { activeJobId: undefined, updatedAt: timestamp, lastSyncedAt: timestamp, lastReadStatus: "COMPLETE" });
+    return { kept: args.captures.length - removed, removed };
   },
 });
 
@@ -219,9 +223,16 @@ export const persistBatch = internalMutation({
     const dedupKey = (recordId: string) => JSON.stringify(["source-v1", account.evidenceSourceId, ["record", recordId]]);
     let newlyRetained = 0;
     const countedRecords = new Set<string>();
-    const retainedSignals = [...args.signals];
+    // An original the owner deleted stays deleted: finding its message again neither restores it nor stops the page.
+    const removed = new Set<string>();
+    for (const { sourceRecordId } of args.signals) {
+      const original = await ctx.db.query("rawEvidence").withIndex("by_dedup_key", q => q.eq("dedupKey", dedupKey(sourceRecordId!))).unique();
+      if (original?.deletedAt && original.userId === account.ownerId && original.evidenceSourceId === account.evidenceSourceId) removed.add(sourceRecordId!);
+    }
+    const signals = args.signals.filter(signal => !removed.has(signal.sourceRecordId!));
+    const retainedSignals = [...signals];
     const catalogClassifications = new Map<number, { vendor: string; url: string }>();
-    for (const [index, signal] of args.signals.entries()) {
+    for (const [index, signal] of signals.entries()) {
       const existing = await ctx.db.query("rawEvidence").withIndex("by_dedup_key", q => q.eq("dedupKey", dedupKey(signal.sourceRecordId!))).unique();
       if (!existing && !countedRecords.has(signal.sourceRecordId!)) newlyRetained++;
       countedRecords.add(signal.sourceRecordId!);
@@ -245,6 +256,7 @@ export const persistBatch = internalMutation({
     });
     const timestamp = new Date(now).toISOString();
     for (const unknown of args.unknown ?? []) {
+      if (removed.has(unknown.sourceRecordId)) continue;
       const existing = await ctx.db.query("mailboxUnknownRecords").withIndex("by_account_record", q => q.eq("accountId", account._id).eq("sourceRecordId", unknown.sourceRecordId)).unique();
       if (existing) continue;
       const raw = await ctx.db.query("rawEvidence").withIndex("by_dedup_key", q => q.eq("dedupKey", dedupKey(unknown.sourceRecordId))).unique();

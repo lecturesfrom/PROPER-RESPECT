@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { findStartMail } from "./mailbox-start";
 
-type Mail = { id: string; at: string; from: string; subject: string; labelIds?: string[] };
+type Mail = { id: string; at: string; from: string; subject: string; labelIds?: string[]; results?: string };
+// What Gmail adds to a message whose sender it could confirm.
+const checked = (from: string) => `mx.google.com; dkim=pass header.i=@${/@([^>]+)/.exec(from)![1]} header.s=s1 header.b=abc; spf=pass (google.com: domain of a@b.example designates 192.0.2.1 as permitted sender) smtp.mailfrom=a@b.example`;
 const clay = { slug: "clay", name: "Clay", domain: "clay.com" };
 const input = { accessToken: "private-token", providerAccountId: "google-sub", product: clay };
 const bill = (id: string, at: string): Mail => ({ id, at, from: "\"Clay Labs, Inc.\" <receipts@stripe.com>", subject: "Your receipt from Clay Labs, Inc. #1" });
@@ -20,7 +22,7 @@ function mailbox(bills: Mail[], signUps: Mail[] = [], pageSize = 500) {
     }
     const mail = [...bills, ...signUps].find(candidate => url.pathname.endsWith(`/${candidate.id}`))!;
     return Response.json({ id: mail.id, internalDate: String(Date.parse(mail.at)), labelIds: mail.labelIds ?? ["INBOX"],
-      payload: { headers: [{ name: "From", value: mail.from }, { name: "Subject", value: mail.subject }] } });
+      payload: { headers: [{ name: "From", value: mail.from }, { name: "Subject", value: mail.subject }, { name: "Authentication-Results", value: mail.results ?? checked(mail.from) }] } });
   });
 }
 
@@ -32,11 +34,12 @@ describe("finding when someone started from their own mailbox", () => {
     expect(result.captures.map(capture => [capture.kind, capture.signal.sourceRecordId])).toEqual([["SIGNUP", "s1"], ["BILL", "b0"], ["BILL", "b39"]]);
     expect(result).toMatchObject({ readCount: 3, whole: true });
   });
-  it("reads only the sender, subject and date, and keeps a message exactly as discovery would", async () => {
+  it("reads only the sender, subject, date and Gmail's check of the sender, and keeps a message exactly as discovery would", async () => {
     const fetcher = mailbox([bill("b1", "2023-06-14T10:00:00Z")]);
     const { captures } = await findStartMail(input, fetcher);
     const reads = fetcher.mock.calls.map(([request]) => new URL(String(request))).filter(url => url.searchParams.get("q") === null);
-    expect(reads.map(url => [url.searchParams.get("format"), url.searchParams.getAll("metadataHeaders")])).toEqual([["metadata", ["From", "Subject", "Date"]]]);
+    expect(reads.map(url => [url.searchParams.get("format"), url.searchParams.getAll("metadataHeaders")])).toEqual([["metadata", ["From", "Subject", "Date", "Authentication-Results"]]]);
+    expect(JSON.parse(captures[0].signal.payload).headers).toEqual({ from: bill("b1", "").from, subject: bill("b1", "").subject, date: null });
     // stripe.com is not a tool in this person's stack, so the message names no product by itself.
     expect(captures[0].signal).toMatchObject({ sourceType: "GMAIL", sourceRecordId: "b1", observations: [],
       captureProvenance: { route: "DIRECT_API", origin: { issuer: "GOOGLE", accountId: "google-sub", recordId: "b1" } } });
@@ -63,9 +66,21 @@ describe("finding when someone started from their own mailbox", () => {
     expect(result.whole).toBe(false);
     expect(result.captures.map(capture => capture.signal.sourceRecordId)).toEqual(["b10", "b29"]);
   });
-  it("looks no further than eight messages for a first bill", async () => {
-    const fetcher = mailbox(Array.from({ length: 20 }, (_, index) => ({ id: `n${index}`, at: new Date(Date.UTC(2020, index, 1)).toISOString(), from: "Clay <billing@clay.com>", subject: "Your payment failed" })));
-    expect(await findStartMail(input, fetcher)).toEqual({ captures: [], readCount: 8, whole: true });
+  const failed = Array.from({ length: 20 }, (_, index) => ({ id: `n${index}`, at: new Date(Date.UTC(2020, index, 1)).toISOString(), from: "Clay <billing@clay.com>", subject: "Your payment failed" }));
+  it("reads eight messages at the old end and four at the new, and says when that left some unread", async () => {
+    expect(await findStartMail(input, mailbox(failed))).toEqual({ captures: [], readCount: 12, whole: false });
+    expect(await findStartMail(input, mailbox(failed.slice(0, 8)))).toEqual({ captures: [], readCount: 8, whole: true });
+  });
+  it("still finds a recent bill when all the old mail is failed payments", async () => {
+    const result = await findStartMail(input, mailbox([...failed, bill("recent", "2026-12-01T00:00:00Z")]));
+    expect(result.captures.map(capture => capture.signal.sourceRecordId)).toEqual(["recent"]);
+    expect(result.whole).toBe(false);
+  });
+  it("steps over a bill whose sender Gmail didn't confirm, because anyone can write a From line", async () => {
+    const result = await findStartMail(input, mailbox([
+      { ...bill("forged", "2020-06-14T10:00:00Z"), results: "mx.google.com; spf=pass smtp.mailfrom=me@evil.example; dmarc=fail (p=REJECT) header.from=stripe.com" },
+      { ...bill("silent", "2021-06-14T10:00:00Z"), results: "" }, bill("real", "2023-06-14T10:00:00Z")]));
+    expect(result.captures.map(capture => capture.signal.sourceRecordId)).toEqual(["real"]);
   });
   it.each([401, 500])("passes on a provider's %s without its text", async status => {
     await expect(findStartMail(input, vi.fn<typeof fetch>().mockResolvedValue(new Response("private content", { status })))).rejects.toThrow("Mailbox provider request failed.");

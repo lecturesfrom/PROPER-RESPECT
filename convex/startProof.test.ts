@@ -15,6 +15,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 type Mail = { id: string; at: string; from: string; subject: string };
+const checked = (from: string) => `mx.google.com; dkim=pass header.i=@${/@([^>]+)/.exec(from)![1]} header.s=s1 header.b=abc; spf=pass (google.com: domain of a@b.example designates 192.0.2.1 as permitted sender) smtp.mailfrom=a@b.example`;
 const FIRST: Mail = { id: "first", at: "2023-06-14T10:00:00Z", from: "\"Clay Labs, Inc.\" <receipts@stripe.com>", subject: "Your receipt from Clay Labs, Inc. #1" };
 const LAST: Mail = { id: "last", at: "2026-12-02T10:00:00Z", from: "Clay <billing@clay.com>", subject: "Your receipt from Clay" };
 const HELLO: Mail = { id: "hello", at: "2023-03-02T10:00:00Z", from: "Clay <hello@clay.com>", subject: "Welcome to Clay" };
@@ -28,7 +29,7 @@ function gmail(bills: Mail[], signUps: Mail[], everything: Mail[] = []) {
       return Response.json({ messages: [...list].sort((a, b) => b.at.localeCompare(a.at)).map(({ id }) => ({ id })) });
     }
     const mail = [...bills, ...signUps, ...everything].find(candidate => url.pathname.endsWith(`/${candidate.id}`))!;
-    return Response.json({ id: mail.id, internalDate: String(Date.parse(mail.at)), payload: { headers: [{ name: "From", value: mail.from }, { name: "Subject", value: mail.subject }] } });
+    return Response.json({ id: mail.id, internalDate: String(Date.parse(mail.at)), payload: { headers: [{ name: "From", value: mail.from }, { name: "Subject", value: mail.subject }, { name: "Authentication-Results", value: checked(mail.from) }] } });
   });
   vi.stubGlobal("fetch", fetcher);
   return fetcher;
@@ -60,7 +61,7 @@ test("a search finds the first bill, the latest and the sign up, and changes not
   gmail([FIRST, LAST], [HELLO]);
   const before = await t.run(ctx => ctx.db.get(propId));
   expect(await owner.query(api.inventory.startProof, { propId })).toEqual({ found: null, shown: false });
-  expect(await owner.action(api.mailboxGoogle.findStart, find)).toEqual({ found: 3, whole: true });
+  expect(await owner.action(api.mailboxGoogle.findStart, find)).toEqual({ found: 3, removed: 0, whole: true });
   expect(await owner.query(api.inventory.startProof, { propId })).toEqual({ shown: false, found: { startedBy: "2023-03-02",
     proof: { signedUp: { month: "2023-03", from: "EMAIL" }, firstBill: "2023-06", lastBill: "2026-12" } } });
   expect(await t.run(ctx => ctx.db.get(propId))).toEqual(before);
@@ -86,6 +87,30 @@ test("a later scan of the same messages meets the stored originals without a con
   expect(await t.run(ctx => ctx.db.query("rawEvidence").collect())).toHaveLength(3);
   expect((await owner.query(api.mailboxDiscovery.listUnknown, { paginationOpts: { numItems: 10, cursor: null } })).page).toEqual([]);
   expect((await owner.query(api.inventory.startProof, { propId })).found?.startedBy).toBe("2023-03-02");
+});
+
+test("a bill that a scan kept proves nothing until the search confirms its sender", async () => {
+  const { owner, t, find, propId } = await setup();
+  gmail([LAST], [], [LAST]);
+  await owner.action(api.mailboxGoogle.read, { accountId: find.accountId, expectedGeneration: 1, mode: "HISTORY" });
+  expect((await t.run(ctx => ctx.db.query("proofs").collect())).map(proof => [proof.propId, proof.senderChecked])).toEqual([[propId, undefined]]);
+  expect((await owner.query(api.inventory.startProof, { propId })).found).toBeNull();
+  expect(await owner.action(api.mailboxGoogle.findStart, find)).toEqual({ found: 1, removed: 0, whole: true });
+  expect((await owner.query(api.inventory.startProof, { propId })).found?.proof).toEqual({ firstBill: "2026-12" });
+  expect(await t.run(ctx => ctx.db.query("proofs").collect())).toHaveLength(1);
+});
+
+test("a bill the owner deleted stays deleted, whether they search again or scan the whole mailbox", async () => {
+  const { t, owner, find, propId } = await setup();
+  gmail([FIRST], [], [FIRST, HELLO]);
+  await owner.action(api.mailboxGoogle.findStart, find);
+  const [raw] = await t.run(ctx => ctx.db.query("rawEvidence").collect());
+  await owner.mutation(api.onboarding.deleteEvidence, { evidenceId: raw._id });
+  expect(await owner.action(api.mailboxGoogle.findStart, find)).toEqual({ found: 0, removed: 1, whole: true });
+  expect((await owner.action(api.mailboxGoogle.read, { accountId: find.accountId, expectedGeneration: 1, mode: "HISTORY" })).readCount).toBe(2);
+  const kept = await t.run(ctx => ctx.db.query("rawEvidence").collect());
+  expect(kept.map(row => [row.sourceRecordId, row.payload === undefined])).toEqual([["first", true], ["hello", false]]);
+  expect((await owner.query(api.inventory.startProof, { propId })).found).toBeNull();
 });
 
 test("a card carries the proof only once the owner shows it, as months, and only until the originals go", async () => {
@@ -135,7 +160,7 @@ test("nobody can show a proof they don't have, or one they typed or uploaded", a
     for (const route of ["UPLOAD", "OWNER_TESTIMONY"] as const) {
       const rawEvidenceId = await ctx.db.insert("rawEvidence", { evidenceSourceId, userId: ownerId, payload, capturedAt: "2026-01-01", dedupKey: route,
         captureProvenance: { version: 1, route, adapter: { id: "a", version: "1" }, origin: { issuer: "GOOGLE" }, collector: { kind: "HUMAN" }, activityActor: { kind: "UNKNOWN" } } });
-      await ctx.db.insert("proofs", { propId, rawEvidenceId, type: "RECEIPT" });
+      await ctx.db.insert("proofs", { propId, rawEvidenceId, type: "RECEIPT", senderChecked: true });
     }
   });
   expect((await owner.query(api.inventory.startProof, { propId })).found).toBeNull();
@@ -169,5 +194,5 @@ test("a failed search keeps nothing and leaves the mailbox ready to try again", 
   expect(await t.run(ctx => ctx.db.query("rawEvidence").collect())).toEqual([]);
   expect((await owner.query(api.mailboxes.listAccounts, {}))[0]).toMatchObject({ lastReadStatus: "FAILED", lastFailure: "TEMPORARY", status: "CONNECTED" });
   gmail([FIRST], []);
-  expect(await owner.action(api.mailboxGoogle.findStart, find)).toEqual({ found: 1, whole: true });
+  expect(await owner.action(api.mailboxGoogle.findStart, find)).toEqual({ found: 1, removed: 0, whole: true });
 });

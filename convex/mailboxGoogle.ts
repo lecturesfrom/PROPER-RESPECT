@@ -220,14 +220,14 @@ function readLeasedPage(ctx: ActionCtx, args: { accountId: Id<"mailboxAccounts">
 /** Looks for one tool's first bill and sign up email in the owner's own connected mailbox, when they press for it. */
 export const findStart = action({
   args: { accountId: v.id("mailboxAccounts"), expectedGeneration: v.number(), propId: v.id("props") },
-  handler: async (ctx, args): Promise<{ found: number; whole: boolean }> => {
+  handler: async (ctx, args): Promise<{ found: number; removed: number; whole: boolean }> => {
     // The mutation authenticates the caller and checks that the mailbox and the tool are both theirs before any read.
     const { scan, product } = await ctx.runMutation(internal.mailboxes.startFindingStart, args);
     const account = { accountId: args.accountId, expectedGeneration: args.expectedGeneration };
     return leasedRead(ctx, account, scan, access => findStartMail({ ...access, product }), async result => {
-      await ctx.runMutation(internal.mailboxDiscovery.persistStart, { ...account, jobId: scan.jobId, propId: args.propId,
+      const { kept, removed } = await ctx.runMutation(internal.mailboxDiscovery.persistStart, { ...account, jobId: scan.jobId, propId: args.propId,
         captures: result.captures.map(({ signal, unknown }) => ({ signal, ...(unknown ? { unknown } : {}) })) });
-      return { found: result.captures.length, whole: result.whole };
+      return { found: kept, removed, whole: result.whole };
     });
   },
 });

@@ -13,11 +13,13 @@ import styles from "./start-proof-field.module.css";
 
 export type StartProofState = FunctionReturnType<typeof api.inventory.startProof>;
 export type StartMailbox = Readonly<{ accountId: string; generation: number; label: string }>;
+/** What a search kept, how many it passed over because the owner had removed them, and whether it read all it needed. */
+export type StartSearch = Readonly<{ found: number; removed: number; whole: boolean }>;
 export type StartProofSource = Readonly<{
   state: StartProofState;
   /** The owner's connected mailboxes. Without one there is nothing to search, and the field says nothing about it. */
   mailboxes: readonly StartMailbox[];
-  onFind: (mailbox: StartMailbox) => Promise<{ found: number; whole: boolean }>;
+  onFind: (mailbox: StartMailbox) => Promise<StartSearch>;
 }>;
 
 /** What is on file about when this tool was started, and the search the owner can run for more. Undefined while it loads. */
@@ -34,8 +36,9 @@ export function useStartProof(propId: Id<"props">): StartProofSource | undefined
   };
 }
 
-export function searchNotice(productName: string, mailbox: string, result: { found: number; whole: boolean }): string {
-  const older = result.whole ? "" : " There is more mail than one search can list, so an older one may exist.";
+export function searchNotice(productName: string, mailbox: string, result: StartSearch): string {
+  const older = result.whole ? "" : " It couldn't check every message, so an older one may exist.";
+  if (!result.found && result.removed) return `You removed the email that showed it, so it stays removed.${older}`;
   return result.found ? `Found in ${mailbox}.${older}` : `No bill or sign up email for ${productName} in ${mailbox}.${older}`;
 }
 
@@ -70,7 +73,7 @@ export function StartProofField({ productName, source, startedAt, shown, onShown
       <p className={styles.hint}>{shown && startedAt && !startBacked(startedAt, found.proof)
         ? "Your date is earlier than the proof, so the card says that part is on your word."
         : "The card says the words above and nothing else. Your email stays private."}</p>
-    </> : <p className={styles.hint}>A bill or sign up email backs your date, so people don&apos;t have to take your word for it. This reads who sent it, the subject and the date, never the message.</p>}
+    </> : <p className={styles.hint}>A bill or sign up email backs your date, so people don&apos;t have to take your word for it. This checks that the sender is real and reads the subject and the date. It never opens the message.</p>}
     {source.mailboxes.map(mailbox => <button key={mailbox.accountId} type="button" className="secondary-action" disabled={disabled || searching} onClick={() => void search(mailbox)}>
       {searching ? "Looking…" : found ? `Look again in ${mailbox.label}` : `Find my first bill in ${mailbox.label}`}
     </button>)}
