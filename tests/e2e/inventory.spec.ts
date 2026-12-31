@@ -391,6 +391,10 @@ for (const width of [1280, 390]) for (const theme of ["light", "dark"]) test(`an
   const crm = page.getByRole("checkbox", { name: "keep my CRM records filled in", exact: true });
   const enrich = page.getByRole("checkbox", { name: "enrich lead and account lists", exact: true });
   const other = page.getByLabel("Something else", { exact: true });
+  // The box stays square; its whole row is the thing to tap.
+  const box = await crm.boundingBox();
+  expect(box!.height).toBe(box!.width);
+  expect((await page.locator("label").filter({ has: crm }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await crm.check();
   await enrich.check();
   await other.fill("score inbound leads");
