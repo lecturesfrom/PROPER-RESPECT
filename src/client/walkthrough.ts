@@ -82,6 +82,8 @@ export function choiceFields(choice: WalkthroughChoice | undefined) {
 export type WalkthroughAnswer = Readonly<{
   choice?: WalkthroughChoice; usePicks: readonly string[]; useOther: string; startedAt: string;
   creditPlatform: CreditPlatform; creditHandle: string; creditPlatformName: string;
+  /** Whether the card shows the proof of that date, once the owner has said either way. */
+  showStartProof?: boolean;
   /** The owner's line, or null while untouched, so a suggestion can show without counting as theirs. */
   ownerLine: string | null;
   /**
@@ -157,6 +159,7 @@ export function walkthroughSave(card: WalkthroughCard, answer: WalkthroughAnswer
     headline, note: savedNote(card),
     uses: answer.usePicks.length || other ? { picks: [...answer.usePicks], ...(other ? { other } : {}) } : undefined,
     credit: credit.credit, startedAt: answer.startedAt || undefined, supportingUrl: card.prop.supportingUrl,
+    ...(answer.showStartProof === undefined ? {} : { showStartProof: answer.showStartProof }),
   } };
 }
 

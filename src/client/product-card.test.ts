@@ -1365,3 +1365,21 @@ test("a wordmark card links its drawn wordmark, keeping the hidden name for scre
   expect($(".card-title a.card-tool-link").attr("aria-label")).toBe("Example Product: who uses it");
   expect($(".card-title a.card-tool-link .product-logo")).toHaveLength(1);
 });
+
+test("a card shows what backs its start date, and says when nothing does", () => {
+  const proof = { signedUp: { month: "2023-03", from: "EMAIL" as const }, firstBill: "2023-06", lastBill: "2026-12" };
+  const backed = renderCard({ startedAt: "2023-03-02", startProof: proof });
+  expect(backed(".card-front .card-start-proof").text()).toBe("Bills from June 2023 to December 2026");
+  expect(backed(".card-back-facts .card-start-proof").toArray().map(line => backed(line).text())).toEqual(["Bills from June 2023 to December 2026", "Sign up email from March 2023"]);
+  expect(backed(".card-start-word")).toHaveLength(0);
+  expect(backed(".card-provenance-panel").text()).toContain("not how much it was used");
+  // The date alone is the owner's word, and the back says so. The front stays as it was.
+  const alone = renderCard({ startedAt: "2019-01-01" });
+  expect([alone(".card-front").text().includes("word"), alone(".card-start-word").text()]).toEqual([false, "On their word"]);
+  // Claiming earlier than the proof reaches doesn't borrow it.
+  const early = renderCard({ startedAt: "2019-01-01", startProof: proof });
+  expect(early(".card-start-word").text()).toBe("On their word");
+  expect(early(".card-provenance-panel").text()).toContain("The proof starts later than that date");
+  // No date and no proof: nothing to say about either.
+  expect(renderCard()(".card-start-word, .card-start-proof")).toHaveLength(0);
+});

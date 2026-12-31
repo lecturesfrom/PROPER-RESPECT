@@ -494,3 +494,35 @@ test("an untouched suggested line is not saved", async ({ page }) => {
   await expect(page.locator(".card-front")).toContainText("No line yet. Add what it helps you do.");
   await expect(page.locator(".card-front")).not.toContainText("I use Clay on most working days.");
 });
+
+for (const width of [1280, 390]) for (const theme of ["light", "dark"]) test(`an owner finds their first bill and puts the proof on their card at ${width}px in ${theme}`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: 1000 });
+  await page.goto("/evidence-fixture/inventory");
+  await page.getByRole("banner").getByRole("combobox", { name: "Appearance", exact: true }).selectOption(theme);
+  await page.getByRole("button", { name: "Load Clay fixture", exact: true }).click();
+  await page.getByText("Review this discovery", { exact: true }).click();
+  const proof = page.getByRole("group", { name: "Proof of when you started Clay", exact: true });
+  // Without a connected mailbox there is nothing to search, so nothing is offered.
+  await expect(proof).toHaveCount(0);
+  await page.getByRole("button", { name: "Connect a synthetic mailbox", exact: true }).click();
+  await proof.getByRole("button", { name: "Find my first bill in synthetic@example.test", exact: true }).click();
+  await expect(proof.getByRole("listitem")).toHaveText(["Bills from June 2023 to December 2026", "Sign up email from March 2023"]);
+  await expect(proof.getByRole("status")).toHaveText("Found in synthetic@example.test.");
+  // Finding it shows nothing by itself.
+  await expect(proof.getByRole("checkbox", { name: "Show it on the card", exact: true })).not.toBeChecked();
+  await proof.getByRole("button", { name: "Use 2 Mar 2023 and show the proof", exact: true }).click();
+  await expect(proof.getByRole("checkbox", { name: "Show it on the card", exact: true })).toBeChecked();
+  await expect(page.getByLabel("Started using (optional)", { exact: true })).toHaveValue("2023-03-02");
+  await page.getByLabel("How you use it").selectOption("DAILY");
+  await page.getByRole("button", { name: "Confirm and save privately", exact: true }).click();
+  await expect(page.getByText("Saved privately. Your page shows it once you share.", { exact: true })).toBeVisible();
+  const front = page.locator(".card-front");
+  await expect(front.getByText("Daily · since 2023", { exact: true })).toBeVisible();
+  await expect(front.getByText("Bills from June 2023 to December 2026", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole("region", { name: "Clay in your collection", exact: true }).screenshot({ path: testInfo.outputPath(`start-proof-${width}-${theme}.png`) });
+  await proof.getByRole("checkbox", { name: "Show it on the card", exact: true }).uncheck();
+  await page.getByRole("button", { name: "Save privately", exact: true }).click();
+  await expect(front.getByText("Bills from June 2023 to December 2026", { exact: true })).toHaveCount(0);
+});
