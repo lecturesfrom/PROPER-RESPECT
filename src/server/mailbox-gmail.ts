@@ -7,29 +7,38 @@ export class MailboxCursorError extends Error {
   constructor() { super("Gmail cursor did not advance."); this.name = "MailboxCursorError"; }
 }
 
-const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
+export const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
 const STORED_LIMIT = 65536;
-const idPattern = /^[a-zA-Z0-9_-]{1,512}$/;
+export const idPattern = /^[a-zA-Z0-9_-]{1,512}$/;
 
-function object(value: unknown): Record<string, unknown> {
+export function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid Gmail response.");
   return value as Record<string, unknown>;
 }
 
-function cursorValue(value: unknown): string | null {
+export function cursorValue(value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== "string" || !value.length || value.length > 8192 || /[^\x20-\x7e]/.test(value)) throw new Error("Invalid Gmail cursor.");
   return value;
 }
 
-function requestJson(url: URL, token: string, fetcher: typeof fetch): Promise<unknown> {
+export function requestJson(url: URL, token: string, fetcher: typeof fetch): Promise<unknown> {
   return requestMailboxJson({
     url: url.toString(), method: "GET", headers: { Authorization: `Bearer ${token}` },
     redirect: "error", cache: "no-store",
   }, fetcher);
 }
 
-function signalFromMessage(value: unknown, expectedId: string, account: string, retainUnknown: boolean) {
+/** The sender, subject and date of one message, and nothing else. */
+export function readHeaders(id: string, token: string, fetcher: typeof fetch): Promise<unknown> {
+  const url = new URL(`${BASE}/${encodeURIComponent(id)}`);
+  url.searchParams.set("format", "metadata");
+  for (const name of ["From", "Subject", "Date"]) url.searchParams.append("metadataHeaders", name);
+  return requestJson(url, token, fetcher);
+}
+
+/** One message as private evidence. Every reader keeps the same few headers in the same shape, so a message is stored once. */
+export function signalFromMessage(value: unknown, expectedId: string, account: string, retainUnknown: boolean) {
   const message = object(value);
   if (message.id !== expectedId || typeof message.internalDate !== "string" || !/^\d{1,16}$/.test(message.internalDate)) throw new Error("Invalid Gmail message identity or date.");
   const timestamp = Number(message.internalDate);
@@ -98,10 +107,7 @@ export async function readGmailPage(
   const unknown: Array<{ sourceRecordId: string; senderDomain?: string }> = [];
   const dates: string[] = [];
   for (const id of ids) {
-    const url = new URL(`${BASE}/${encodeURIComponent(id)}`);
-    url.searchParams.set("format", "metadata");
-    for (const name of ["From", "Subject", "Date"]) url.searchParams.append("metadataHeaders", name);
-    const capture = signalFromMessage(await requestJson(url, input.accessToken, fetcher), id, input.providerAccountId, input.retainUnknown ?? false);
+    const capture = signalFromMessage(await readHeaders(id, input.accessToken, fetcher), id, input.providerAccountId, input.retainUnknown ?? false);
     if (capture.signal) signals.push(capture.signal);
     if (capture.unknown) unknown.push(capture.unknown);
     dates.push(capture.messageAt);

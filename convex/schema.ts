@@ -64,6 +64,7 @@ export default defineSchema({
       v.literal("publishSelected"),
       v.literal("connectGithub"),
       v.literal("saveStack"),
+      v.literal("findStart"),
     ),
     windowStart: v.number(),
     count: v.number(),
@@ -115,6 +116,9 @@ export default defineSchema({
     startedAtSource: v.optional(
       v.union(v.literal("AUTHORITATIVE"), v.literal("USER_CONFIRMED")),
     ),
+    // The originals behind the proof of when they started that the owner chose to show, at most three: a sign up, the
+    // first bill and the latest. What the card says is read from them each time, so a deleted original proves nothing.
+    startProofEvidenceIds: v.optional(v.array(v.id("rawEvidence"))),
     activity: v.optional(activityModuleValidator),
     cost: v.optional(costValidator),
     costVisibility: v.optional(costVisibilityValidator),

@@ -1,5 +1,5 @@
 import { internal } from "./_generated/api";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { requireUser } from "./authHelpers";
@@ -12,6 +12,8 @@ import { canonicalJson } from "../src/domain/canonical-json";
 import { sha256 } from "../src/domain/product-knowledge";
 import { MAILBOX_PAGE_LIMIT } from "../src/server/mailbox-search";
 import { senderDomain } from "../src/domain/mailbox-sender";
+import { readStartMail } from "../src/domain/start-evidence";
+import type { Doc } from "./_generated/dataModel";
 import { userError } from "../src/domain/user-error";
 
 /** Revisit retained headers only. Its pagination cursor is never a provider cursor. */
@@ -75,6 +77,75 @@ export const recheckRetained = mutation({
   },
 });
 
+/** A capture is kept only as this mailbox's own message, read from the mailbox. */
+function requireMailboxCapture(account: Doc<"mailboxAccounts">, signal: Infer<typeof rawSignalValidator>) {
+  if (new TextEncoder().encode(signal.payload).byteLength > 65536) throw new Error("Mailbox capture exceeds its size limit.");
+  rawSignalSchema.parse(signal);
+  const origin = signal.captureProvenance?.origin;
+  if (signal.sourceType !== mailboxSourceType(account.provider) || !signal.sourceRecordId || !origin ||
+      origin.issuer !== account.provider || origin.accountId !== account.providerAccountId || origin.recordId !== signal.sourceRecordId) {
+    throw new Error("Mailbox capture requires matching provider, account, record identity and provenance.");
+  }
+  if (!["DIRECT_API", "MCP", "WEBMCP", "BROWSER_AGENT"].includes(signal.captureProvenance!.route)) {
+    throw new Error("Mailbox captures require a mailbox retrieval route.");
+  }
+}
+
+// A first bill, a latest bill and a sign up.
+const START_CAPTURES = 3;
+
+/**
+ * Keeps what the owner's search for one tool's start found, attached to that tool. It changes nothing they decided: not
+ * their start date, not what their card shows. An original they deleted stays deleted.
+ */
+export const persistStart = internalMutation({
+  args: {
+    accountId: v.id("mailboxAccounts"), expectedGeneration: v.number(), jobId: v.id("mailboxScanJobs"), propId: v.id("props"),
+    captures: v.array(v.object({ signal: rawSignalValidator,
+      unknown: v.optional(v.object({ sourceRecordId: v.string(), senderDomain: v.optional(v.string()) })) })),
+  },
+  handler: async (ctx, args) => {
+    const account = await ctx.db.get(args.accountId);
+    if (!account) throw new Error("Mailbox unavailable.");
+    requireMailboxGeneration(account, args.expectedGeneration);
+    const job = await ctx.db.get(args.jobId);
+    const now = Date.now();
+    if (account.status !== "CONNECTED" || !job || job.accountId !== account._id || job.ownerId !== account.ownerId || job.generation !== account.generation ||
+        job.status !== "ACTIVE" || account.activeJobId !== job._id || job.leaseExpiresAt <= now) throw new Error("Mailbox job lease is no longer active.");
+    const prop = await ctx.db.get(args.propId);
+    const product = prop && await ctx.db.get(prop.productId);
+    if (!prop || !product || prop.userId !== account.ownerId) throw new Error("Relationship unavailable.");
+    if (args.captures.length > START_CAPTURES) throw new Error("Mailbox batch exceeds its identity or record limit.");
+    const timestamp = new Date(now).toISOString();
+    for (const { signal, unknown } of args.captures) {
+      requireMailboxCapture(account, signal);
+      const mail = readStartMail(product, signal.payload);
+      if (!mail) throw new Error("This message shows no bill or sign up for its tool.");
+      const dedupKey = JSON.stringify(["source-v1", account.evidenceSourceId, ["record", signal.sourceRecordId]]);
+      const existing = await ctx.db.query("rawEvidence").withIndex("by_dedup_key", q => q.eq("dedupKey", dedupKey)).unique();
+      if (existing && (existing.userId !== account.ownerId || existing.evidenceSourceId !== account.evidenceSourceId)) throw new Error("Mailbox original ownership mismatch.");
+      if (existing?.deletedAt) continue;
+      // Stored as discovery stores it, so a later scan of the same message finds this original instead of a conflict.
+      const rawEvidenceId = existing?._id ?? await ctx.db.insert("rawEvidence", {
+        evidenceSourceId: account.evidenceSourceId, userId: account.ownerId, payload: signal.payload, observations: signal.observations,
+        captureProvenance: signal.captureProvenance, detectedVendor: signal.vendor, detectedUrl: signal.url,
+        capturedAt: signal.capturedAt, dedupKey, sourceRecordId: signal.sourceRecordId,
+      });
+      const proof = await ctx.db.query("proofs").withIndex("by_propId_and_rawEvidenceId", q => q.eq("propId", prop._id).eq("rawEvidenceId", rawEvidenceId)).first();
+      if (!proof) await ctx.db.insert("proofs", { propId: prop._id, rawEvidenceId, type: mail.kind === "BILL" ? "RECEIPT" : "EMAIL_EVIDENCE",
+        label: mail.kind === "BILL" ? "Bill found in your mailbox" : "Sign up email found in your mailbox" });
+      if (!unknown) continue;
+      // Its sender names no listed tool, so discovery would ask about it later. This search already answered that.
+      const record = await ctx.db.query("mailboxUnknownRecords").withIndex("by_account_record", q => q.eq("accountId", account._id).eq("sourceRecordId", signal.sourceRecordId!)).unique();
+      if (record?.status === "PENDING") await ctx.db.patch(record._id, { status: "LINKED", linkedPropId: prop._id, reviewedAt: timestamp });
+      if (!record) await ctx.db.insert("mailboxUnknownRecords", { ownerId: account.ownerId, accountId: account._id, rawEvidenceId, ...unknown,
+        sourceRecordId: signal.sourceRecordId!, status: "LINKED", linkedPropId: prop._id, reviewedAt: timestamp, createdAt: timestamp });
+    }
+    await ctx.db.patch(job._id, { status: "COMPLETE", updatedAt: timestamp });
+    await ctx.db.patch(account._id, { activeJobId: undefined, updatedAt: timestamp, lastSyncedAt: timestamp, lastReadStatus: "COMPLETE" });
+  },
+});
+
 // Worker seam only: no browser-provided payload or mutable handle determines
 // ownership. All validation, originals, private drafts, receipt and cursor live
 // in this single atomic mutation. Provider I/O happens outside this seam later.
@@ -122,18 +193,7 @@ export const persistBatch = internalMutation({
     }
     const encoder = new TextEncoder();
     const sourceType = mailboxSourceType(account.provider);
-    for (const signal of args.signals) {
-      if (encoder.encode(signal.payload).byteLength > 65536) throw new Error("Mailbox capture exceeds its size limit.");
-      rawSignalSchema.parse(signal);
-      const origin = signal.captureProvenance?.origin;
-      if (signal.sourceType !== sourceType || !signal.sourceRecordId || !origin ||
-          origin.issuer !== account.provider || origin.accountId !== account.providerAccountId || origin.recordId !== signal.sourceRecordId) {
-        throw new Error("Mailbox capture requires matching provider, account, record identity and provenance.");
-      }
-      if (!["DIRECT_API", "MCP", "WEBMCP", "BROWSER_AGENT"].includes(signal.captureProvenance!.route)) {
-        throw new Error("Mailbox captures require a mailbox retrieval route.");
-      }
-    }
+    for (const signal of args.signals) requireMailboxCapture(account, signal);
     const serialized = encoder.encode(canonicalJson(args));
     if (serialized.byteLength > 262144) throw new Error("Mailbox batch exceeds its size limit.");
     const digest = await sha256(serialized.buffer);
