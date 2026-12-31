@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { DRAFT_MARKER, draftRelease, latestTag, nextTag, releaseNotes } from "./release-draft.mjs";
+import { draftRelease, latestTag, nextTag, releaseNotes } from "./release-draft.mjs";
 
 // A real repository, so the git arguments are tested too: v0.3.9 is released,
 // then `commits` land on main. Returns their full SHAs, oldest first.
@@ -24,7 +24,7 @@ function repositoryWith(commits, t) {
 }
 
 // GitHub's API: which commits passed, which releases exist, and what was written.
-function githubWith({ passed = [], releases = [], refuse } = {}) {
+function githubWith({ passed = [], releases = [], refuse, published = false } = {}) {
   const writes = [];
   const api = async (method, path, body) => {
     if (path.includes("/actions/workflows/verify.yml/runs")) {
@@ -33,12 +33,12 @@ function githubWith({ passed = [], releases = [], refuse } = {}) {
     if (method === "GET") return releases;
     if (refuse) throw Object.assign(new Error(`GitHub answered ${refuse}`), { status: refuse });
     writes.push({ method, path, body });
-    return {};
+    return { draft: !published };
   };
   return { api, writes };
 }
 const run = ({ git }, { api }) => draftRelease({ repository: "o/r", git, api });
-const ownDraft = { id: 7, draft: true, author: { login: "github-actions[bot]" }, body: `old\n\n${DRAFT_MARKER}` };
+const ownDraft = { id: 7, draft: true, author: { login: "github-actions[bot]" }, tag_name: "v0.3.11", name: "v0.3.11", body: "old notes" };
 
 test("versions are compared as numbers and the next one is the next patch", () => {
   assert.equal(latestTag(["v0.3.9", "v0.3.10", "v0.2.11", "nightly", "v9.0.0-beta", ""]), "v0.3.10");
@@ -63,7 +63,6 @@ test("notes use pull request titles, grouped, without mentions or markup", () =>
     "## Behind the scenes",
     "- Faster checks (#9)",
     "Built from abc.",
-    DRAFT_MARKER,
   ].join("\n\n"));
 });
 
@@ -89,11 +88,17 @@ test("a commit that did not pass as a push to main is never drafted", async t =>
   }
 });
 
-test("nothing is drafted when main holds nothing new", async t => {
+test("when everything is released, only its own leftover draft is removed", async t => {
   const repository = repositoryWith([], t);
-  const github = githubWith({ passed: [repository.git("rev-parse", "HEAD").trim()] });
-  assert.equal(await run(repository, github), "Nothing new on main has passed its checks since v0.3.10.");
-  assert.deepEqual(github.writes, []);
+  for (const [releases, expected] of [
+    [[], []],
+    [[{ ...ownDraft, draft: false }, { ...ownDraft, author: { login: "owner" } }], []],
+    [[ownDraft], [["DELETE", "/repos/o/r/releases/7"]]],
+  ]) {
+    const github = githubWith({ passed: [repository.git("rev-parse", "HEAD").trim()], releases });
+    assert.equal(await run(repository, github), "Everything on main is already in v0.3.10.");
+    assert.deepEqual(github.writes.map(write => [write.method, write.path]), expected);
+  }
 });
 
 test("its own draft is updated in place, without a draft field that could unpublish a release", async t => {
@@ -104,13 +109,18 @@ test("its own draft is updated in place, without a draft field that could unpubl
   assert.equal("draft" in github.writes[0].body, false);
 });
 
+test("a release published during the update gets its own notes back", async t => {
+  const repository = repositoryWith(["feat: one"], t);
+  const github = githubWith({ passed: repository.shas, releases: [ownDraft], published: true });
+  assert.equal(await run(repository, github), "v0.3.11 was just published. The next merge starts a new draft.");
+  assert.deepEqual(github.writes[1], { method: "PATCH", path: "/repos/o/r/releases/7", body: { name: "v0.3.11", body: "old notes" } });
+});
+
 test("a draft somebody else wrote is left alone", async t => {
   const repository = repositoryWith(["feat: one"], t);
-  for (const release of [{ ...ownDraft, body: "mine" }, { ...ownDraft, body: null }, { ...ownDraft, author: { login: "owner" } }]) {
-    const github = githubWith({ passed: repository.shas, releases: [release] });
-    await run(repository, github);
-    assert.deepEqual(github.writes.map(write => write.method), ["POST"]);
-  }
+  const github = githubWith({ passed: repository.shas, releases: [{ ...ownDraft, author: { login: "owner" } }] });
+  await run(repository, github);
+  assert.deepEqual(github.writes.map(write => write.method), ["POST"]);
 });
 
 test("a refused draft fails the run, except while a newer commit is still being checked", async t => {

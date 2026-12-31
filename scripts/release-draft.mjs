@@ -11,8 +11,8 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-// Marks the one draft this script may rewrite. A draft without it is somebody's own.
-export const DRAFT_MARKER = "<!-- release-draft: kept up to date by .github/workflows/release-draft.yml -->";
+// Only this workflow writes releases as the Actions token, so the author alone
+// says which draft is its own, even after the owner rewrites the notes.
 const DRAFT_AUTHOR = "github-actions[bot]";
 const TAG_PATTERN = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
@@ -61,7 +61,7 @@ export function releaseNotes(commits, sha) {
     lines = lines.filter(line => !mine.includes(line));
     if (mine.length > 0) sections.push(`## ${heading}\n\n${mine.map(line => `- ${line.text}`).join("\n")}`);
   }
-  return [...sections, `Built from ${sha}.`, DRAFT_MARKER].join("\n\n");
+  return [...sections, `Built from ${sha}.`].join("\n\n");
 }
 
 /** Saves the draft and returns a line saying what happened. */
@@ -69,8 +69,18 @@ export async function draftRelease({ repository, git, api }) {
   const tag = latestTag(git("tag", "--list", "v*").split("\n"));
   if (tag === null) throw new Error("There is no vX.Y.Z tag to count from.");
 
+  const findDraft = async () => (await api("GET", `/repos/${repository}/releases?per_page=100`))
+    .find(release => release.draft === true && release.author?.login === DRAFT_AUTHOR);
+
   // First-parent: only commits that were themselves the tip of main.
   const unreleased = git("rev-list", "--first-parent", `${tag}..origin/main`).split("\n").filter(Boolean);
+  if (unreleased.length === 0) {
+    // Everything was released another way, such as a tag pushed by hand, so a
+    // draft still waiting would offer the same code again.
+    const leftover = await findDraft();
+    if (leftover) await api("DELETE", `/repos/${repository}/releases/${leftover.id}`);
+    return `Everything on main is already in ${tag}.`;
+  }
   const { workflow_runs: runs } = await api(
     "GET",
     `/repos/${repository}/actions/workflows/verify.yml/runs?branch=main&event=push&status=success&per_page=100`,
@@ -98,16 +108,20 @@ export async function draftRelease({ repository, git, api }) {
     body: releaseNotes(commits, sha),
   };
 
-  const releases = await api("GET", `/repos/${repository}/releases?per_page=100`);
-  const draft = releases.find(candidate =>
-    candidate.draft === true
-    && candidate.author?.login === DRAFT_AUTHOR
-    && (candidate.body ?? "").includes(DRAFT_MARKER));
+  const draft = await findDraft();
   try {
-    // An update never sends `draft`, so it can't take down a release the owner
-    // published a moment ago.
-    if (draft) await api("PATCH", `/repos/${repository}/releases/${draft.id}`, release);
-    else await api("POST", `/repos/${repository}/releases`, { ...release, draft: true });
+    if (draft) {
+      // An update never sends `draft`, so it can't take down a release the owner
+      // published a moment ago. It could still rewrite that release's notes, so
+      // put them back: they describe the commit that was published.
+      const saved = await api("PATCH", `/repos/${repository}/releases/${draft.id}`, release);
+      if (saved.draft === false) {
+        await api("PATCH", `/repos/${repository}/releases/${draft.id}`, { name: draft.name, body: draft.body });
+        return `${draft.tag_name} was just published. The next merge starts a new draft.`;
+      }
+    } else {
+      await api("POST", `/repos/${repository}/releases`, { ...release, draft: true });
+    }
   } catch (error) {
     // GitHub refuses this token a draft on a commit whose workflow files differ
     // from main's. That happens only while a newer commit is still being checked,
@@ -135,7 +149,7 @@ function githubApi(token) {
       const message = `GitHub answered ${response.status} to ${method} ${path}: ${await response.text()}`;
       throw Object.assign(new Error(message), { status: response.status });
     }
-    return response.json();
+    return response.status === 204 ? null : response.json();
   };
 }
 

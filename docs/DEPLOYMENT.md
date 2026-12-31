@@ -245,7 +245,8 @@ commit that passed since the last `v*` tag, takes the next patch number, writes
 the notes from the merged pull requests' titles, and saves them as one draft.
 For a bigger step, such as v0.4.0, type that number in the draft's tag box
 before publishing. Hand edits to the draft last until the next merge rewrites
-it. If the draft is missing, run **Release draft** from the Actions tab.
+it. If the draft is missing, or you tagged a release by hand and the old draft is
+still there, run **Release draft** from the Actions tab.
 
 A draft has no tag. Publishing makes GitHub create the tag as the person who
 pressed the button, so everything under [who can release](#who-can-release)
