@@ -298,7 +298,8 @@ export default defineSchema({
   })
     .index("by_prop", ["propId"])
     .index("by_rawEvidenceId", ["rawEvidenceId"])
-    .index("by_propId_and_rawEvidenceId", ["propId", "rawEvidenceId"]),
+    .index("by_propId_and_rawEvidenceId", ["propId", "rawEvidenceId"])
+    .index("by_propId_and_senderChecked", ["propId", "senderChecked"]),
 
   connectorAccounts: defineTable({
     userId: v.id("users"),

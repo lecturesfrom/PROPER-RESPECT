@@ -100,6 +100,17 @@ test("a bill that a scan kept proves nothing until the search confirms its sende
   expect(await t.run(ctx => ctx.db.query("proofs").collect())).toHaveLength(1);
 });
 
+test("a confirmed bill counts however much newer mail a scan attached to the tool", async () => {
+  const { t, owner, find, propId, save } = await setup();
+  gmail([LAST], [], [LAST]);
+  await owner.action(api.mailboxGoogle.read, { accountId: find.accountId, expectedGeneration: 1, mode: "HISTORY" });
+  await t.run(async ctx => { for (let index = 0; index < 205; index++) await ctx.db.insert("proofs", { propId, type: "EMAIL_EVIDENCE" }); });
+  expect(await owner.action(api.mailboxGoogle.findStart, find)).toEqual({ found: 1, removed: 0, whole: true });
+  expect((await owner.query(api.inventory.startProof, { propId })).found?.proof).toEqual({ firstBill: "2026-12" });
+  await save({ showStartProof: true });
+  expect((await owner.query(api.inventory.startProof, { propId })).shown).toBe(true);
+});
+
 test("a bill the owner deleted stays deleted, whether they search again or scan the whole mailbox", async () => {
   const { t, owner, find, propId } = await setup();
   gmail([FIRST], [], [FIRST, HELLO]);
@@ -165,6 +176,22 @@ test("nobody can show a proof they don't have, or one they typed or uploaded", a
   });
   expect((await owner.query(api.inventory.startProof, { propId })).found).toBeNull();
   await expect(save({ showStartProof: true })).rejects.toThrow("no bill or sign up");
+});
+
+test("GitHub's own account date counts for GitHub, and for no other tool", async () => {
+  const { t, owner, ownerId, propId } = await setup();
+  const githubPropId = await t.run(async ctx => {
+    const productId = await ctx.db.insert("products", { name: "GitHub", slug: "github", domain: "github.com", description: "Code" });
+    const github = await ctx.db.insert("props", { userId: ownerId, productId, visibility: "PRIVATE", status: "ACTIVE", headline: "Code.", note: "" });
+    const evidenceSourceId = await ctx.db.insert("evidenceSources", { userId: ownerId, type: "GITHUB", connectedAt: "2026-01-01" });
+    const rawEvidenceId = await ctx.db.insert("rawEvidence", { evidenceSourceId, userId: ownerId, payload: "{}", capturedAt: "2026-01-01", dedupKey: "github",
+      observations: [{ kind: "SIGNUP", date: "2014-03-09", scope: "PERSONAL", acquisition: "SOURCE_REPORTED", excerpt: "created_at" }],
+      captureProvenance: { version: 1, route: "DIRECT_API", adapter: { id: "a", version: "1" }, origin: { issuer: "GITHUB" }, collector: { kind: "SYSTEM" }, activityActor: { kind: "UNKNOWN" } } });
+    for (const id of [github, propId]) await ctx.db.insert("proofs", { propId: id, rawEvidenceId, type: "API_OAUTH" });
+    return github;
+  });
+  expect((await owner.query(api.inventory.startProof, { propId: githubPropId })).found).toEqual({ startedBy: "2014-03-09", proof: { signedUp: { month: "2014-03", from: "GITHUB" } } });
+  expect((await owner.query(api.inventory.startProof, { propId })).found).toBeNull();
 });
 
 test("only the owner can search, and only for their own tool", async () => {

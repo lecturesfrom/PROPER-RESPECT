@@ -73,7 +73,7 @@ export function rankAccountEvidence(raw: Doc<"rawEvidence">, userId: Id<"users">
   };
 }
 
-// Mail found by the owner's own search for a tool's first bill is attached last, so the newest proofs hold it.
+// Confirmed mail is read by its own index: a scan can attach hundreds of newer messages to a tool that writes daily.
 const START_PROOF_SCAN_LIMIT = 200;
 type ReadCtx = Pick<QueryCtx | MutationCtx, "db">;
 
@@ -85,7 +85,10 @@ async function startEvidence(ctx: ReadCtx, userId: Id<"users">, proof: Doc<"proo
 
 /** What a tool's attached originals show about when its owner started: bills, a sign up, GitHub's account date. */
 export async function startProofForProp(ctx: ReadCtx, prop: Doc<"props">, product: Doc<"products">): Promise<StartProofSummary | null> {
-  const proofs = await ctx.db.query("proofs").withIndex("by_prop", q => q.eq("propId", prop._id)).order("desc").take(START_PROOF_SCAN_LIMIT);
+  const confirmed = await ctx.db.query("proofs").withIndex("by_propId_and_senderChecked", q => q.eq("propId", prop._id).eq("senderChecked", true)).order("desc").take(START_PROOF_SCAN_LIMIT);
+  // Unconfirmed mail proves nothing, so the rest matter only for GitHub's own account date.
+  const newest = product.slug === "github" ? await ctx.db.query("proofs").withIndex("by_prop", q => q.eq("propId", prop._id)).order("desc").take(START_PROOF_SCAN_LIMIT) : [];
+  const proofs = [...confirmed, ...newest.filter(proof => !proof.senderChecked)];
   return summarizeStartProof(product, (await Promise.all(proofs.map(proof => startEvidence(ctx, prop.userId, proof)))).flat());
 }
 
