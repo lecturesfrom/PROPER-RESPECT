@@ -29,8 +29,9 @@ import { resolvePublishedCardPropIds } from "./publication";
 import { shareAllSelections } from "../src/domain/share-all";
 import { listedUses } from "../src/domain/product-uses";
 import { CREDIT_PLATFORMS, listedCredit, type PropsCredit } from "../src/domain/props-credit";
+import type { StartProof } from "../src/domain/start-proof";
 import { publicPublication, syncSearchListing } from "./publicProfiles";
-import { associatedAccountEvidenceForProp } from "./associatedAccountEvidence";
+import { associatedAccountEvidenceForProp, shownStartProof } from "./associatedAccountEvidence";
 import {
   profileLinkValidator,
   activityModuleValidator,
@@ -256,7 +257,8 @@ async function getStateHandler(ctx: QueryCtx, args: {
           : [];
         const refreshApproved = await hasActiveGithubRefresh(ctx, user._id, prop._id);
         return { prop, product: product && brand ? { ...product, brand } : product, links, claims, refreshApproved,
-          isPublishedAtCurrentHandle: approvedCards.length > 0, publishedActivity, publishedUsageLink, associatedAccountEvidence };
+          isPublishedAtCurrentHandle: approvedCards.length > 0, publishedActivity, publishedUsageLink, associatedAccountEvidence,
+          startProof: product ? await shownStartProof(ctx, prop, product) : undefined };
       }),
     );
 
@@ -845,6 +847,11 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
     const prop = propsById.get(propId)!;
     return [prop._id, await publishedCredit(prop.credit, productById.get(prop.productId)?.name ?? "this product", publishedHandle)] as const;
   })));
+  // Only what the owner chose to show, read again from the originals it rests on.
+  const startProofs = new Map(await Promise.all([...credits.keys()].map(async propId => {
+    const prop = propsById.get(propId)!, product = productById.get(prop.productId);
+    return [propId, product ? await shownStartProof(ctx, prop, product) : undefined] as const;
+  })));
   const replacements = selections.filter(selection => selection.publish).flatMap(selection => {
     const prop = propsById.get(selection.propId)!;
     const product = productById.get(prop.productId);
@@ -855,7 +862,7 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
       : undefined;
     const cards = projectPublicProfile({ user: profileUser, props: [{
       visibility: "PUBLIC", status: prop.status, level: prop.level, goTo: prop.goTo, headline: prop.headline, uses: prop.uses, credit: credits.get(prop._id), note: prop.note,
-      startedAt: prop.startedAt, activity: selection.activity, measurements,
+      startedAt: prop.startedAt, startProof: startProofs.get(prop._id), activity: selection.activity, measurements,
       cost: selection.costVisibility !== undefined ? (selection.cost === undefined ? undefined : parseOrUserError(costSchema, selection.cost, COST_RULE)) : prop.cost,
       costVisibility: selection.costVisibility ?? prop.costVisibility,
       product: { name: product.name, slug: product.slug, domain: product.domain, description: product.description, logoUrl: product.logoUrl },
@@ -870,7 +877,7 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
     const prop = entry.propId ? propsById.get(entry.propId) : undefined;
     const product = prop && productById.get(prop.productId);
     if (!prop || !product || product.slug !== entry.card.product.slug) continue;
-    const updated = withSavedWords(entry.card, profileUser, prop, product.name, credits.get(prop._id));
+    const updated = withSavedWords(entry.card, profileUser, prop, product.name, credits.get(prop._id), startProofs.get(prop._id));
     if (!updated) continue;
     entry.card = updated;
     updatedCount += 1;
@@ -919,13 +926,13 @@ type PublishedCard = Doc<"publishedProfiles">["profile"]["cards"][number];
  * who put them on it. Its link, numbers, cost and work sample stay exactly as approved, since each is its own choice.
  * Undefined when nothing changed, or when the owner's line is gone and the card would have nothing to say.
  */
-function withSavedWords(card: PublishedCard, user: Parameters<typeof projectPublicProfile>[0]["user"], prop: Doc<"props">, productName: string, credit: PropsCredit | undefined): PublishedCard | undefined {
+function withSavedWords(card: PublishedCard, user: Parameters<typeof projectPublicProfile>[0]["user"], prop: Doc<"props">, productName: string, credit: PropsCredit | undefined, startProof: StartProof | undefined): PublishedCard | undefined {
   if (ownerLine(prop.headline, productName) === "" && ownerLine(prop.note, productName) === "") return undefined;
-  const [{ status, level, goTo, headline, uses, note, startedAt, credit: shownCredit }] = projectPublicProfile({ user, props: [{
+  const [{ status, level, goTo, headline, uses, note, startedAt, credit: shownCredit, startProof: shownProof }] = projectPublicProfile({ user, props: [{
     visibility: "PUBLIC", status: prop.status, level: prop.level, goTo: prop.goTo, headline: prop.headline, uses: prop.uses, credit, note: prop.note,
-    startedAt: prop.startedAt, product: card.product, links: [],
+    startedAt: prop.startedAt, startProof, product: card.product, links: [],
   }] }).cards;
-  const words = { level, goTo, uses, startedAt, credit: shownCredit };
+  const words = { level, goTo, uses, startedAt, credit: shownCredit, startProof: shownProof };
   // A word taken back leaves its field out, as it is on a card that never had it.
   const updated = Object.fromEntries(Object.entries({ ...card, status, headline, note, ...words }).filter(([, value]) => value !== undefined)) as PublishedCard;
   // "Not a go-to" can be stored either way, and is no change.

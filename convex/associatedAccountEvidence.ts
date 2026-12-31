@@ -2,6 +2,8 @@ import type { QueryCtx, MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { AssociatedAccountEvidence } from "../src/domain/product-destination";
 import { compareAccountEvidence, type RankedAccountEvidence } from "../src/domain/account-evidence";
+import { publishedStartProof, summarizeStartProof, type StartEvidence, type StartProofSummary } from "../src/domain/start-evidence";
+import type { StartProof } from "../src/domain/start-proof";
 
 const DEFAULT_PROOF_SCAN_LIMIT = 25;
 const GITHUB_NEWEST_ATTACHED_PROOF_SCAN_LIMIT = 200;
@@ -69,4 +71,28 @@ export function rankAccountEvidence(raw: Doc<"rawEvidence">, userId: Id<"users">
       url: raw.detectedUrl,
     },
   };
+}
+
+// Mail found by the owner's own search for a tool's first bill is attached last, so the newest proofs hold it.
+const START_PROOF_SCAN_LIMIT = 200;
+type ReadCtx = Pick<QueryCtx | MutationCtx, "db">;
+
+async function startEvidence(ctx: ReadCtx, userId: Id<"users">, id: Id<"rawEvidence">): Promise<StartEvidence[]> {
+  const raw = await ctx.db.get(id);
+  if (!raw || raw.userId !== userId || raw.deletedAt) return [];
+  return [{ id: raw._id, route: raw.captureProvenance?.route, issuer: raw.captureProvenance?.origin.issuer, payload: raw.payload, observations: raw.observations }];
+}
+
+/** What a tool's attached originals show about when its owner started: bills, a sign up, GitHub's account date. */
+export async function startProofForProp(ctx: ReadCtx, prop: Doc<"props">, product: Doc<"products">): Promise<StartProofSummary | null> {
+  const proofs = await ctx.db.query("proofs").withIndex("by_prop", q => q.eq("propId", prop._id)).order("desc").take(START_PROOF_SCAN_LIMIT);
+  const ids = [...new Set(proofs.flatMap(proof => proof.rawEvidenceId ? [proof.rawEvidenceId] : []))];
+  return summarizeStartProof(product, (await Promise.all(ids.map(id => startEvidence(ctx, prop.userId, id)))).flat());
+}
+
+/** The proof the owner chose to show, read again from its originals. */
+export async function shownStartProof(ctx: ReadCtx, prop: Doc<"props">, product: Doc<"products">): Promise<StartProof | undefined> {
+  if (!prop.startProofEvidenceIds?.length) return undefined;
+  const summary = summarizeStartProof(product, (await Promise.all(prop.startProofEvidenceIds.map(id => startEvidence(ctx, prop.userId, id)))).flat());
+  return summary ? publishedStartProof(summary) : undefined;
 }
