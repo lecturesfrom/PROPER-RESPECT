@@ -1,0 +1,50 @@
+name: Release draft
+# The release button (docs/DEPLOYMENT.md, "The release button"). Each time a
+# commit on main passes Verify application, this saves the next release as a
+# GitHub draft: version, commit and notes filled in. The owner opens it and
+# presses Publish. That press creates the tag as the owner, which starts
+# release.yml with every check it already had.
+#
+# This workflow can't release anything itself. A draft has no tag, the "release
+# tags" ruleset refuses v* tags from the Actions token, and scripts/release-gate.sh
+# refuses anyone but the owner. So it needs no key and no change to those rules.
+on:
+  workflow_run:
+    workflows: [Verify application]
+    types: [completed]
+    branches: [main]
+  # Refreshes the draft by hand, if it is ever missing.
+  workflow_dispatch:
+permissions:
+  # Saves the draft release.
+  contents: write
+  # Reads which commits passed Verify application.
+  actions: read
+concurrency:
+  group: release-draft
+  cancel-in-progress: false
+jobs:
+  draft:
+    # A pull request can come from a fork's branch named main, so a run counts
+    # only when it was a push. workflow_dispatch can name any branch, and this
+    # job can write, so it runs only main's workflow and script.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The version and the notes come from the tags and the history of main.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      # The script uses only Node itself, so nothing is installed beside the token.
+      - name: Save the next release as a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-draft.mjs
