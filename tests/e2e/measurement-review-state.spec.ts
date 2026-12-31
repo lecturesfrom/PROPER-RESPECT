@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { expect, test, type Page } from "@playwright/test";
+import { openFolds } from "./folds";
 import { parseMeasurementImport, reviewMeasurementImports } from "../../src/domain/measurements";
 
 const stateKey = "proper-respect-fresh-user-fixture";
@@ -47,6 +48,7 @@ test.beforeAll(async () => {
         export const useUser=()=>({user});
         export const useAuth=()=>({isLoaded:true,getToken:async()=>"synthetic-token",sessionClaims:{}});
         export const useClerk=()=>({openUserProfile:()=>{}});
+        export const useReverification=fetcher=>fetcher;
       ` : `
         export * from "./tests/e2e/fixtures/fresh-user-backend.js";
         import {useConvex as fixtureConvex,useQuery as fixtureQuery} from "./tests/e2e/fixtures/fresh-user-backend.js";
@@ -109,13 +111,14 @@ for (const width of [1280, 390]) for (const change of ["invalidate", "delete"]) 
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8883/")
     ? route.fulfill({ contentType: "text/html", body: fixtureHtml }) : route.abort());
   await page.goto("http://127.0.0.1:8883/app/collection");
+  await openFolds(page);
   const review = page.getByRole("group", { name: "Fixture Tool review", exact: true });
   const choices = review.getByRole("group", { name: "Reviewed usage measurements", exact: true });
   const first = choices.getByRole("checkbox", { name: /private-first$/ });
   const second = choices.getByRole("checkbox", { name: /private-second$/ });
   const previewButton = page.getByRole("button", { name: "Preview sharing", exact: true });
   const preview = page.getByRole("region", { name: "Your visitor’s view", exact: true });
-  await review.getByLabel("Share this saved card", { exact: true }).check();
+  await review.getByLabel("Show it on my page", { exact: true }).check();
   await first.check();
   await second.check();
   await previewButton.click();
@@ -180,6 +183,7 @@ for (const width of [1280, 390]) test(`selected review revisions and saved conte
   await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8883/")
     ? route.fulfill({ contentType: "text/html", body: fixtureHtml }) : route.abort());
   await page.goto("http://127.0.0.1:8883/app/collection");
+  await openFolds(page);
   const review = page.getByRole("group", { name: "Fixture Tool review", exact: true });
   const first = review.getByRole("checkbox", { name: /private-first$/ });
   const previewButton = page.getByRole("button", { name: "Preview sharing", exact: true });
@@ -197,7 +201,7 @@ for (const width of [1280, 390]) test(`selected review revisions and saved conte
     await expect(preview.getByRole("checkbox")).not.toBeChecked();
     await expect(preview.getByRole("button", { name: "Publish this preview", exact: true })).toBeDisabled();
   };
-  await review.getByLabel("Share this saved card", { exact: true }).check();
+  await review.getByLabel("Show it on my page", { exact: true }).check();
   await previewButton.click();
   await approve();
   await updateQuery(page, { loading: false });
@@ -228,8 +232,8 @@ for (const width of [1280, 390]) test(`selected review revisions and saved conte
 
   await updateQuery(page, { headline: "Changed private relationship context" });
   await expect(preview.getByRole("button", { name: "Publish this preview", exact: true })).toBeDisabled();
-  await expect(review.getByLabel("Share this saved card", { exact: true })).not.toBeChecked();
-  await review.getByLabel("Share this saved card", { exact: true }).check();
+  await expect(review.getByLabel("Show it on my page", { exact: true })).not.toBeChecked();
+  await review.getByLabel("Show it on my page", { exact: true }).check();
   await requireNewPreview();
   await expect(preview).toContainText("Changed private relationship context");
   const calls = await page.evaluate(stateKey => JSON.parse(localStorage.getItem(`${stateKey}-calls`) ?? "[]"), stateKey);

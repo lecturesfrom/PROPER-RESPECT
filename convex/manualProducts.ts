@@ -8,6 +8,7 @@ import { extractDomain, type ProductIdentity } from "../src/domain/discovery";
 import { sha256 } from "../src/domain/product-knowledge";
 import { isHttpUrl } from "../src/domain/http-url";
 import { normalizeWebsite, resolveTypedCatalogProduct } from "../src/domain/typed-product";
+import { directoryEntry } from "../src/domain/product-directory";
 import { isRelationshipConfirmed, RELATIONSHIP_EDIT_FALLBACK, relationshipEditSchema, type RelationshipEdit } from "../src/domain/inventory";
 import { approvePendingDraftImports, relationshipState } from "./inventory";
 import { statusValidator } from "./validators";
@@ -58,7 +59,8 @@ export type ResolvedProduct = Readonly<{
 /** Today's free-text rules: a catalog name or website, otherwise the owner's own manual- identity. */
 export async function resolveTypedProduct(userId: Id<"users">, name: string, website: string | undefined): Promise<ResolvedProduct> {
   const catalog = resolveTypedCatalogProduct(name, website);
-  if (catalog) return { identity: catalog.product, primaryUrl: catalog.canonicalUrl, evidence: true };
+  // A card links to the directory's home page for the product, as a directory pick does; the evidence URL is not shown.
+  if (catalog) return { identity: catalog.product, primaryUrl: directoryEntry(catalog.product.slug)?.website ?? catalog.canonicalUrl, evidence: true };
   const domain = website ? extractDomain(website)! : "";
   const identityHash = await sha256(JSON.stringify([userId, name.toLowerCase(), domain]));
   const namePrefix = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 8).replace(/-$/g, "") || "product";
@@ -107,16 +109,16 @@ export async function intakeRelationship(ctx: MutationCtx, user: Doc<"users">, i
     const version = (existing.relationshipVersion ?? 0) + 1;
     await ctx.db.insert("relationshipEvents", {
       userId: user._id, propId: existing._id, operationId, requestJson, version,
-      recordedAt: now, basis: "OWNER_ASSERTED", before, after: { ...before, status: edit.status, level: edit.level, confirmed: true },
+      recordedAt: now, basis: "OWNER_ASSERTED", before, after: { ...before, status: edit.status, level: edit.level, ...(edit.headline ? { headline: edit.headline } : {}), confirmed: true },
     });
-    await ctx.db.patch(existing._id, { status: edit.status, level: edit.level, relationshipVersion: version, confirmedAt: now, visibility: "PRIVATE" });
+    await ctx.db.patch(existing._id, { status: edit.status, level: edit.level, ...(edit.headline ? { headline: edit.headline } : {}), relationshipVersion: version, confirmedAt: now, visibility: "PRIVATE" });
     await approvePendingDraftImports(ctx, existing, product);
     return { propId: existing._id, product, outcome: "CONFIRMED_DRAFT" };
   }
 
   const propId = await ctx.db.insert("props", {
     userId: user._id, productId: product._id, status: edit?.status ?? "TESTING", ...(edit?.level ? { level: edit.level } : {}), visibility: edit ? "PRIVATE" : "DRAFT",
-    headline: "", note, ownerEntered: true,
+    headline: edit?.headline ?? "", note, ownerEntered: true,
     ...(edit ? { goTo: false, confirmedAt: now, relationshipVersion: 1 } : {}),
   });
   if (edit) await ctx.db.insert("relationshipEvents", {

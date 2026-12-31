@@ -12,12 +12,13 @@ import { productUseLabels, productUseOptions, USE_OTHER_MAX } from "@/src/domain
 import { CREDIT_INPUT_MAX, CREDIT_OTHER_PLATFORM_MAX, CREDIT_PLATFORMS, creditPlatform } from "@/src/domain/props-credit";
 import { cardStatusLabel, levelDefinition, levelLabel, levelStatus } from "@/src/domain/relationship-level";
 import { SUGGESTED_HEADLINE_MAX } from "@/src/domain/suggested-headline";
+import { toolColor, toolInitials } from "@/src/domain/tool-color";
 import { officialProductIcon } from "@/src/domain/product-icons";
 import { errorMessage } from "@/src/domain/user-error";
 import { headlineField, headlineHelp } from "@/src/client/headline-suggestion";
 import {
   choiceFields, currentTool, initialAnswer, keptNote, lineAction, MORE_CHOICES, neverUsedAction, PRIMARY_CHOICES, progressLine, resumeSession, settle,
-  startSession, walkthroughLine, walkthroughQueue, walkthroughReason, walkthroughSave,
+  recordQueue, startRecordSession, startSession, walkthroughLine, walkthroughQueue, walkthroughReason, walkthroughSave,
   type WalkthroughAnswer, type WalkthroughCard, type WalkthroughChoice, type WalkthroughItem, type WalkthroughOutcome, type WalkthroughSession,
 } from "@/src/client/walkthrough";
 import { rapidFireUrl, withoutRapidFire } from "@/src/client/rapid-fire";
@@ -51,10 +52,10 @@ function choiceHint(choice: WalkthroughChoice | undefined, never: ReturnType<typ
 export function ProductMark({ product }: { product: WalkthroughItem["card"]["product"] }) {
   const icon = officialProductIcon(product);
   const [failed, setFailed] = useState(false);
-  if (!icon || failed) return <span className={styles.mark} aria-hidden="true">{product.name.trim().charAt(0).toUpperCase()}</span>;
+  if (!icon || failed) return <span className={styles.mark} style={{ background: toolColor(product.name) }} aria-hidden="true">{toolInitials(product.name)}</span>;
   // A native image keeps the onError fallback to the initial, as the product card's logo does.
   // eslint-disable-next-line @next/next/no-img-element
-  return <span className={styles.mark} aria-hidden="true"><img src={icon.path} alt="" width={48} height={48} onError={() => setFailed(true)} /></span>;
+  return <span className={styles.mark} style={{ background: "transparent" }} aria-hidden="true"><img src={icon.path} alt="" width={48} height={48} onError={() => setFailed(true)} /></span>;
 }
 
 export function ToolScreen({ item, progress, onDone, onLeave }: {
@@ -150,7 +151,7 @@ export function ToolScreen({ item, progress, onDone, onLeave }: {
         </Checkbox>
         {option.label}
       </label>)}
-      <label className={styles.field}>Something else<input maxLength={USE_OTHER_MAX} value={answer.useOther} onChange={event => change({ useOther: event.target.value })} /></label>
+      <label className={styles.field}>{options.length ? "Something else" : "In a few words"}<input placeholder={options.length ? undefined : "take notes"} maxLength={USE_OTHER_MAX} value={answer.useOther} onChange={event => change({ useOther: event.target.value })} /></label>
     </fieldset>}
 
     {fields.asksSince && <label className={styles.field}>Since (optional)
@@ -199,11 +200,15 @@ function PageSummary({ session, cards, removed, onPreview, onClose }: {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   const saved = cards.filter(card => card.product && session.settled[card.prop._id] === "saved");
+  // A card shows only with a line, so answers saved without one are not a page yet, and the heading doesn't say they are.
+  const stillPrivate = saved.length > 0 && saved.every(card => walkthroughLine(card) === "");
   return <div className={styles.screen}>
-    <h3 ref={heading} tabIndex={-1} className={styles.name}>Here&apos;s your page</h3>
+    <h3 ref={heading} tabIndex={-1} className={styles.name}>{stillPrivate ? "Saved, and still private" : "Here's your page"}</h3>
     {/* Each line speaks only for what happened here: answers saved, tools removed, or neither. */}
     {saved.length > 0 ? <>
-      <p>These answers are saved privately. Here are the tools you said yes to, with the line each card shows. Preview your page, then approve it to publish them.</p>
+      <p>{stillPrivate
+        ? "A card goes on your page once it has a line in your words. Open any of these in your collection to write one, or leave them for later."
+        : "These answers are saved privately. Here are the tools you said yes to, with the line each card shows. Preview your page, then approve it to publish them."}</p>
       <ul className={styles.summary}>{saved.map(card => <li key={card.prop._id}>
         <strong>{card.product!.name}</strong> <span>{cardStatusLabel(card.prop)}</span>
         <p>{walkthroughLine(card) || "No line yet, so this card stays private."}</p>
@@ -221,12 +226,18 @@ function PageSummary({ session, cards, removed, onPreview, onClose }: {
  * The guided path through the collection: one tool per screen, each answer saved privately as it is given. It never
  * publishes; its last screen hands over to the existing share preview and approval.
  */
-export function Walkthrough({ cards, collection = "read", voice = false }: {
+export type LinesRequest = Readonly<{ propIds: readonly string[] }>;
+
+export function Walkthrough({ cards, collection = "read", linesRequest = null, onPreview, voice = false }: {
   cards: readonly WalkthroughCard[];
   /** Offers rapid fire by voice next to the one-at-a-time path (voice onboarding prototype, off unless turned on). */
   voice?: boolean;
   /** How much of the collection has arrived: nothing yet, some pages with more being read, or all of it. */
   collection?: "starting" | "reading" | "read";
+  /** Each new request starts a walk over just these records, such as the ones a share preview kept private for want of a line. */
+  linesRequest?: LinesRequest | null;
+  /** Asks the share step for a fresh preview, once the walk's last screen hands over to it. */
+  onPreview?: () => void;
 }) {
   const ids = useId();
   const queue = useMemo(() => walkthroughQueue(cards), [cards]);
@@ -235,16 +246,32 @@ export function Walkthrough({ cards, collection = "read", voice = false }: {
   const [rapid, setRapid] = useState(false);
   // The walkthrough mounts only in the browser (after sign-in), so the address can be read on the first render.
   const [pendingRapid, setPendingRapid] = useState(() => typeof window !== "undefined" && withoutRapidFire(window.location.href) !== undefined);
+  // Rapid fire answers from a snapshot of the queue, so cards it has just saved don't vanish under it.
+  const [rapidQueue, setRapidQueue] = useState<readonly WalkthroughItem[]>([]);
+  // A new request replaces whatever walk was open. It waits until the whole collection is read, so a requested record
+  // on a later page is there to be asked about.
+  const [seenRequest, setSeenRequest] = useState<LinesRequest | null>(null);
+  const [pendingRequest, setPendingRequest] = useState<LinesRequest | null>(null);
+  if (linesRequest !== seenRequest) {
+    setSeenRequest(linesRequest);
+    setPendingRequest(linesRequest);
+    if (linesRequest) setSession(null);
+  }
+  if (pendingRequest && collection === "read") {
+    setPendingRequest(null);
+    setRemoved([]);
+    setSession(startRecordSession(recordQueue(cards, pendingRequest.propIds)));
+  }
   // A product is asked about once, and whether it still needs an answer can depend on a record on a later page. So the
   // walk is offered only when the whole collection has been read. While later pages are on their way the section is
   // already here, saying so: "Next: go through your tools" points at it, and a new pick lands on the last page.
   const session = stored && resumeSession(stored, queue);
-  // Rapid fire answers from a snapshot of the queue, so cards it has just saved don't vanish under it.
-  const [rapidQueue, setRapidQueue] = useState<readonly WalkthroughItem[]>([]);
+  // A walk over requested records asks about exactly those, whatever the product-level queue holds.
+  const asked = session?.records ? recordQueue(cards, session.records) : queue;
   const reading = !session && collection === "reading";
   // Opening rapid fire reloads the page so it carries the microphone policy. The reload opens it once the whole queue is
   // here (state adjusted during render, as React's docs show), then takes the flag off the address.
-  if (pendingRapid && voice && !rapid && collection === "read" && queue.length > 0) {
+  if (pendingRapid && voice && !rapid && !session && collection === "read" && queue.length > 0) {
     setPendingRapid(false);
     setRemoved([]);
     setRapidQueue(queue);
@@ -255,7 +282,7 @@ export function Walkthrough({ cards, collection = "read", voice = false }: {
     if (rest !== undefined) window.history.replaceState(window.history.state, "", rest);
   }, [rapid]);
   if (!rapid && !session && !reading && (queue.length === 0 || collection !== "read")) return null;
-  const current = session && currentTool(session, queue);
+  const current = session && currentTool(session, asked);
 
   function done(propId: string, outcome: WalkthroughOutcome, name: string) {
     setSession(value => value && settle(resumeSession(value, queue), propId, outcome));
@@ -265,6 +292,7 @@ export function Walkthrough({ cards, collection = "read", voice = false }: {
     const sharing = document.getElementById("share-all");
     sharing?.scrollIntoView({ block: "start" });
     sharing?.focus();
+    onPreview?.();
   }
 
   return <section id="walkthrough" className={`onboarding-panel ${styles.walkthrough}`} aria-labelledby={`${ids}-title`}>
@@ -280,7 +308,7 @@ export function Walkthrough({ cards, collection = "read", voice = false }: {
         {voice && <button type="button" className="secondary-action" onClick={() => window.location.assign(rapidFireUrl(window.location.href))}>Rapid fire by voice</button>}
       </div>
     </>}
-    {session && current && <ToolScreen key={current.propId} item={current} progress={progressLine(session, queue)}
+    {session && current && <ToolScreen key={current.propId} item={current} progress={progressLine(session, asked)}
       onDone={(outcome, name) => done(current.propId, outcome, name)} onLeave={() => setSession(null)} />}
     {session && !current && <PageSummary session={session} cards={cards} removed={removed} onPreview={preview} onClose={() => setSession(null)} />}
   </section>;
@@ -290,11 +318,11 @@ export function Walkthrough({ cards, collection = "read", voice = false }: {
 const COLLECTION_PAGE = 25;
 
 /**
- * The walkthrough over the whole collection. It reads every page itself, with its own paging, so the sharing list
- * beside it still shows its choices a page at a time.
+ * Every saved tool, read page after page. It has its own paging, so the sharing list beside it still shows its choices a
+ * page at a time.
  */
-export function CollectionWalkthrough({ voice = false }: { voice?: boolean }) {
+export function useWholeCollection() {
   const { results, status, loadMore } = usePaginatedQuery(api.onboarding.sharingCards, {}, { initialNumItems: COLLECTION_PAGE });
   useEffect(() => { if (status === "CanLoadMore") loadMore(COLLECTION_PAGE); }, [status, loadMore]);
-  return <Walkthrough cards={results} voice={voice} collection={status === "Exhausted" ? "read" : status === "LoadingFirstPage" ? "starting" : "reading"} />;
+  return { cards: results, collection: status === "Exhausted" ? "read" as const : status === "LoadingFirstPage" ? "starting" as const : "reading" as const };
 }

@@ -59,6 +59,18 @@ test("account setup trims the name and skips a blank one", async () => {
   expect((await t.run(ctx => ctx.db.get(id)))?.displayName).toBe("Identity name");
 });
 
+// The name goes on a public page. An address its owner signed in with is never one, and the name step then asks for it.
+test.each([
+  ["an email address and no name", {}, { email: "stranger@example.com" }],
+  ["an email address given as the name", { displayName: "stranger@example.com" }, { name: "stranger@example.com" }],
+  ["neither", {}, {}],
+] as const)("account setup with %s leaves the public name empty", async (_label, args, identity) => {
+  const t = convexTest(schema, modules);
+  const owner = t.withIdentity({ subject: "unnamed-owner", ...identity });
+  const id = await owner.mutation(api.onboarding.ensureAccount, args);
+  expect((await t.run(ctx => ctx.db.get(id)))?.displayName).toBe("");
+});
+
 test("account setup never cuts a character in half", async () => {
   const t = convexTest(schema, modules);
   const owner = t.withIdentity({ subject: "emoji-owner" });

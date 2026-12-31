@@ -127,7 +127,7 @@ startup-services-not-contained
 account-selection-unproved
 ```
 
-Source: [native adapter](https://github.com/keeganmoody33/PROPER-RESPECT/blob/c002560f209174728b9b138a529f814c94e33872/src/local/codex-native-adapter.ts#L19-L24).
+Source: [native adapter](https://github.com/lecturesfrom/PROPER-RESPECT/blob/c002560f209174728b9b138a529f814c94e33872/src/local/codex-native-adapter.ts#L19-L24).
 
 Quota percentages measure a quota window. Account token counts measure token
 activity. Neither alone establishes USD paid. The existing Codex card projects
@@ -167,7 +167,7 @@ See the exact [adapter contract](verification/2026-09-24-claude-native-metrics-a
 
 No automatic AI usage collector is enabled by these parsers or imports. PostHog
 measures Proper Respect application traffic; it supplies no Codex or Claude token
-source. Daily GitHub refresh is a separate connection; [#150](https://github.com/keeganmoody33/PROPER-RESPECT/pull/150) handles account-bound consent. Actual
+source. Daily GitHub refresh is a separate connection; [#150](https://github.com/lecturesfrom/PROPER-RESPECT/pull/150) handles account-bound consent. Actual
 billed charges need billing evidence separate from token observations or estimates.
 
 ## Local Codex rollout collection
@@ -179,3 +179,33 @@ exclusion and conservative legacy cumulative differences. Official-format
 synthetic fixtures verify the implementation; no real-account acceptance is
 claimed. It emits a private JSON review and has no hosted pairing, installation
 or recurring collection. The browser connection prototype remains synthetic.
+
+## Local Claude Code and Codex history packets
+
+`scripts/local-usage-packets.mjs` reads the owner's own logs on their machine
+and writes two `proper-measurements-v1` packets, `claude-code.json` and
+`codex.json`, to `./usage-packets`. Run it from a checkout with Node.js 24
+after installing dependencies:
+
+```sh
+node scripts/local-usage-packets.mjs --timezone America/New_York
+```
+
+Claude Code comes from `~/.claude/projects/**/*.jsonl`. Each month gets
+sessions, active days, responses, input, output, cache-read and cache-creation
+tokens, and their total. A response logged twice counts once.
+
+Codex comes from `rollout-*.jsonl` under `~/.codex/sessions` and
+`~/.codex/archived_sessions`. Token counts come from the reviewed rollout
+collector above, run in seven-day windows over each session file. A response
+counts once by thread and response identity, and an archived copy of a session
+counts once. Older logs without response records contribute only verified
+increases between cumulative counters. Each month gets sessions, active days,
+responses, input, cached input, output, reasoning output and total tokens.
+
+Only counts leave the script; prompts, responses, paths, session and message
+ids and model names are never copied. Every row is `PARTIAL` and `DEVICE`
+scoped: the logs cover one device, and older logs may already be gone (Claude
+Code removes them after `cleanupPeriodDays`, 30 days by default). Upload
+each file at `/app/collection` with "Another tool" and name the product.
+Nothing is uploaded by the script.

@@ -8,7 +8,7 @@ import { api } from "@/convex/_generated/api";
 import { errorMessage } from "@/src/domain/user-error";
 
 export const searchListingLabel = "List my page in search";
-export const searchListingDescription = "People can find your page by your name and handle, and on the page of each tool you share. Your page stays public at its link either way. This saves at once, and you can change it here any time.";
+export const searchListingDescription = "People can find your page by your name and handle, on the page of each tool you share, with the line from its card, and from pages with some of the same tools. Your page stays public at its link either way. This saves at once, and you can change it here any time.";
 
 export function SearchListingChoiceView({ listed, saving, error, onChange }: {
   listed: boolean; saving: boolean; error: string; onChange: (listed: boolean) => void;

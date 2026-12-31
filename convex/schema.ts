@@ -179,7 +179,9 @@ export default defineSchema({
     sha256: v.optional(v.string()),
     receivedAt: v.optional(v.string()),
     evidenceId: v.optional(v.id("rawEvidence")),
-  }).index("by_storage", ["storageId"]),
+  }).index("by_storage", ["storageId"])
+    // Account deletion clears one person's tickets (accountRecovery.purgeDeletedAccount).
+    .index("by_user", ["userId"]),
 
   rawEvidence: defineTable({
     evidenceSourceId: v.id("evidenceSources"),
@@ -452,6 +454,9 @@ export default defineSchema({
     // and publishing is refused until an operator restores it.
     takenDownAt: v.optional(v.string()),
     takedownReason: v.optional(v.string()),
+    // The owner deleted their account during that takedown. The row then only keeps the address from being claimed
+    // again, and a restore is refused because there is no page to bring back.
+    ownerDeletedAt: v.optional(v.string()),
   }).index("by_handle", ["handle"]),
 
   // Search read model (C1). Only syncSearchListing in publicProfiles.ts writes these, from what a listed public
@@ -461,6 +466,8 @@ export default defineSchema({
     displayName: v.string(),
     sortName: v.string(),
     searchText: v.string(),
+    // The first few tools a visitor sees on the page, named in search. Absent on a row written before this field.
+    tools: v.optional(v.array(v.string())),
   })
     .index("by_handle", ["handle"])
     .index("by_sort_name", ["sortName"])
@@ -474,6 +481,9 @@ export default defineSchema({
     productName: v.string(),
     usedBefore: v.boolean(),
     levelLabel: v.string(),
+    // The line on the front of the card, in its owner's words. Absent when it has none, or on a row written before
+    // this field.
+    line: v.optional(v.string()),
   })
     .index("by_handle", ["handle"])
     .index("by_product_people", ["productSlug", "usedBefore", "sortName"]),

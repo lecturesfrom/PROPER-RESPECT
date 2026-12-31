@@ -1,6 +1,6 @@
 # Filling search after a deploy
 
-Updated: 2026-11-17. Written for Phase C (search). The owner runs these commands.
+Updated: 2026-12-26. Written for Phase C (search). The owner runs these commands.
 
 Search, the tool pages and the sitemap read three tables (`listedPages`, `listedCards`, `listedTools`). Every publish, unpublish, takedown, restore and handle move keeps them current. Pages published before Phase C have no rows until this rebuild runs once.
 
@@ -10,7 +10,7 @@ The rebuild lists every page already published, unless its owner turned "List my
 
 ## Order
 
-A `v*` tag deploys the backend and then the frontend with no pause between them (`docs/DEPLOYMENT.md`, "Release a tagged version"), so the new tables and functions are there before any page calls them.
+A `v*` tag deploys the backend and then the frontend, each after the owner approves it (`docs/DEPLOYMENT.md`, "Who can release"), so the new tables and functions are there before any page calls them.
 
 1. Push the release tag as usual and let both jobs finish.
 2. Run the rebuild below until it says it is done.
@@ -32,6 +32,10 @@ npx convex run --prod publicProfiles:rebuildSearch '{"phase":"pages","cursor":nu
 ```
 
 Stop when `next` is `null`. It goes through four phases: `publications` (every published page), `pages` and `cards` (rows whose page is gone, unlisted or taken down are removed) and `tools` (each tool's counts are checked). It changes no other data, and running it again writes nothing.
+
+## After a release that adds to the rows
+
+The release with "Same tools, other people" added two things to the rows: the line on each card, shown on tool pages, and names spelled without their accents, so "alvarez" finds "Álvarez". A page published before it gains both the next time its owner publishes. To give them to every page at once, run the same rebuild after the release. The privacy page and the terms say where those lines show, so the release that carries them goes out first.
 
 ## Changing a default
 

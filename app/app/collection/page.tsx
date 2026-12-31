@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ConnectionNotice } from "@/components/connection-notice";
 import { OnboardingClient } from "@/components/onboarding-client";
 import { publicSiteOrigin } from "@/src/server/public-site";
 import { voiceOnboardingEnabled } from "@/src/server/voice-onboarding";
@@ -26,5 +27,5 @@ export default function CollectionPage() {
     );
   }
 
-  return <OnboardingClient publicOrigin={publicSiteOrigin().origin} voice={voiceOnboardingEnabled()} />;
+  return <><OnboardingClient publicOrigin={publicSiteOrigin().origin} voice={voiceOnboardingEnabled()} /><ConnectionNotice /></>;
 }

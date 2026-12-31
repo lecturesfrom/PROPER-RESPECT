@@ -5,9 +5,7 @@ import {
   evidenceTier,
   parseDirectory,
   searchDirectory,
-  starterSets,
   type DirectoryEntry,
-  type StarterSetSource,
 } from "./product-directory";
 
 const tidal: DirectoryEntry = {
@@ -29,8 +27,8 @@ const linkedin: DirectoryEntry = {
 };
 const fixtures = [tidal, coda, salesNavigator, linkedin];
 
-function build(entries: readonly DirectoryEntry[], starters: readonly StarterSetSource[] = []) {
-  return parseDirectory(entries, starters);
+function build(entries: readonly DirectoryEntry[]) {
+  return parseDirectory(entries);
 }
 
 describe("parseDirectory search", () => {
@@ -65,11 +63,6 @@ describe("parseDirectory search", () => {
     expect(directory.domainOwner("business.linkedin.com")).toBeNull();
     expect(directory.domainOwner("example.com")).toBeNull();
   });
-
-  it("resolves starter sets in curated order", () => {
-    const sets = build(fixtures, [{ role: "everyday", label: "Everyday", blurb: "Apps.", slugs: ["tidal", "coda"] }]).starterSets;
-    expect(sets.map(set => [set.role, set.entries.map(entry => entry.slug)])).toEqual([["everyday", ["tidal", "coda"]]]);
-  });
 });
 
 describe("parseDirectory validation", () => {
@@ -77,9 +70,10 @@ describe("parseDirectory validation", () => {
     expect(() => build([tidal, { ...coda, slug: "tidal" }])).toThrow('Directory slug "tidal" is listed twice.');
   });
 
-  it("rejects the manual- and host- namespaces and malformed slugs", () => {
+  it("rejects the manual-, host- and named- namespaces and malformed slugs", () => {
     expect(() => build([{ ...tidal, slug: "manual-tidal" }])).toThrow("reserved manual- namespace");
     expect(() => build([{ ...tidal, slug: "host-tidal" }])).toThrow("reserved host- namespace");
+    expect(() => build([{ ...tidal, slug: "named-tidal" }])).toThrow("reserved named- namespace");
     expect(() => build([{ ...tidal, slug: "Tidal" }])).toThrow("lowercase letters, digits and hyphens");
     expect(() => build([{ ...tidal, slug: "t".repeat(40) }])).toThrow("at most 39 characters");
   });
@@ -109,13 +103,6 @@ describe("parseDirectory validation", () => {
       .toThrow('Evidence entries "tidal" and "coda" share the alias "stream".');
     expect(build([withEvidence(tidal, ["stream"]), { ...coda, aliases: ["stream"] }]).evidenceTier.map(entry => entry.slug)).toEqual(["tidal"]);
   });
-
-  it("rejects a starter set that names an unknown or repeated slug", () => {
-    expect(() => build(fixtures, [{ role: "gtm-engineering", label: "GTM engineering", blurb: "x", slugs: ["gong"] }]))
-      .toThrow('Starter set "gtm-engineering" names "gong", which is not in the directory.');
-    expect(() => build(fixtures, [{ role: "gtm-engineering", label: "GTM engineering", blurb: "x", slugs: ["coda", "coda"] }]))
-      .toThrow('Starter set "gtm-engineering" repeats a slug.');
-  });
 });
 
 describe("the shipped directory", () => {
@@ -127,6 +114,8 @@ describe("the shipped directory", () => {
 
   it("looks up and searches catalog entries", () => {
     expect(directoryEntry("github-copilot")?.website).toBe("https://github.com/features/copilot");
+    expect(directoryEntry("claude-code")?.website).toBe("https://claude.com/product/claude-code");
+    expect(directoryEntry("codex")?.website).toBe("https://openai.com/codex/");
     expect(directoryEntry("nope")).toBeNull();
     expect(searchDirectory("codeium").map(entry => entry.slug)).toEqual(["windsurf"]);
     expect(searchDirectory("github copilot").map(entry => entry.slug)).toEqual(["github-copilot"]);
@@ -150,17 +139,5 @@ describe("the shipped directory", () => {
     expect(["porkbun.com", "dynadot.com", "elicit.com", "context.dev", "grok.com"].map(domain => directoryDomainOwner(domain)?.slug))
       .toEqual(["porkbun", "dynadot", "elicit", "context-dev", "grok"]);
     expect(evidenceTier().map(entry => entry.slug)).not.toEqual(expect.arrayContaining(["porkbun"]));
-  });
-
-  it("resolves every starter set in curated order", () => {
-    expect(starterSets().map(set => [set.role, set.entries.length])).toEqual([
-      ["gtm-engineering", 12], ["engineering", 10], ["design", 6], ["ai", 6], ["creator", 7], ["everyday", 8],
-    ]);
-    expect(starterSets()[0].entries.slice(0, 4).map(entry => entry.slug))
-      .toEqual(["claude-code", "cursor", "github", "clay"]);
-    expect(starterSets()[0]).toMatchObject({ label: "GTM engineering", blurb: "Data, scraping, agents and the infrastructure under them." });
-    const enterpriseSales = ["salesforce", "hubspot", "outreach", "salesloft", "gong", "apollo", "zoominfo", "linkedin-sales-navigator", "mixmax"];
-    expect(starterSets().flatMap(set => set.entries.map(entry => entry.slug)).filter(slug => enterpriseSales.includes(slug))).toEqual([]);
-    expect(enterpriseSales.map(slug => directoryEntry(slug)?.slug)).toEqual(enterpriseSales);
   });
 });

@@ -6,6 +6,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 const fixtureUrl = "http://127.0.0.1:8882/stack-picker-fixture";
 const key = "proper-respect-fresh-user-fixture";
 const screenshots = process.env.STACK_PICKER_SCREENSHOTS;
+/** Typed the way a person lists their tools; Vercel is already in the seeded collection. */
+const TWELVE = "Claude Code, Cursor, GitHub, Clay, Exa, Firecrawl, Spider, n8n, Cloudflare, Vercel, Supabase, PostHog";
 const HEIGHT = 900;
 const DESKTOP = 1280;
 const PHONE = 375;
@@ -36,6 +38,7 @@ test.beforeAll(async () => {
           export const useUser=()=>({user});
           export const useAuth=()=>({isLoaded:true,getToken:async()=>null,sessionClaims:{}});
           export const useClerk=()=>({openUserProfile:()=>{}});
+          export const useReverification=fetcher=>fetcher;
         ` : readFileSync("tests/e2e/fixtures/fresh-user-backend.js", "utf8"),
       }));
     } }],
@@ -94,11 +97,13 @@ async function noAxeViolations(browserPage: Page) {
   const builder = browserPage.getByRole("region", { name: "Build your stack" });
   const status = builder.getByRole("status");
 
-  await builder.getByRole("button", { name: "GTM engineering", exact: true }).click();
+  const search = builder.getByRole("combobox", { name: "Search products" });
+  await search.fill(TWELVE);
+  await expect(builder.getByRole("option")).toContainText("Add all 12");
+  await search.press("Enter");
   await expect(status).toHaveText("Added 11 to your list. 1 already saved.");
 
   const before = await pageTop(builder.getByRole("heading", { name: "Your list (11)" }));
-  const search = builder.getByRole("combobox", { name: "Search products" });
   await search.fill("figma");
   const results = builder.getByRole("listbox", { name: "Matching products" });
   await expect(results.getByRole("option").first()).toContainText("Figma");
@@ -116,42 +121,53 @@ async function noAxeViolations(browserPage: Page) {
   expect(await pageTop(builder.getByRole("heading", { name: "Your list (12)" }))).toBe(before);
   await search.fill("Field Notes");
   await results.getByRole("option").filter({ hasText: "Add “Field Notes”" }).click();
+  await expect(builder.getByLabel("Tool name")).toHaveValue("Field Notes");
+  await builder.getByRole("button", { name: "Add to list" }).click();
 
   await builder.getByRole("button", { name: "Remove Supabase" }).click();
   await builder.getByRole("combobox", { name: "How you use Clay" }).selectOption("TESTING");
   await expect(builder.getByRole("heading", { name: "Your list (12)" })).toBeVisible();
+  // Finishing a tool's sentence shows the line its card will have; Enter moves to the next tool.
+  await builder.getByRole("textbox", { name: "I use it to, for Exa (optional)" }).fill("Find sources");
+  await expect(builder.getByText("Its card says: I use Exa most weeks to find sources.")).toBeVisible();
+  await browserPage.keyboard.press("Enter");
+  await expect(builder.getByRole("textbox", { name: "I use it to, for Firecrawl (optional)" })).toBeFocused();
   expect(await browserPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await noAxeViolations(browserPage);
   if (screenshots && theme === "light") await builder.screenshot({ path: `${screenshots}/builder-filled-tray-${width}.png`, animations: "disabled" });
 
   await builder.getByRole("button", { name: "Save 12 tools privately" }).click();
   await expect(status).toHaveText("Saved 12 tools privately. This save made nothing public.");
-  await expect(builder.getByRole("heading", { name: "Your list (0)" })).toBeVisible();
+  await expect(builder.getByRole("heading", { name: /^Your list/ })).toHaveCount(0);
   const saves = (await calls(browserPage)).filter(call => call.name === "saveSelection");
   expect(saves).toHaveLength(1);
   expect(saves[0].args.picks).toEqual([
     ...["claude-code", "cursor", "github"].map(slug => ({ kind: "directory", slug, status: "ACTIVE", level: "WEEKLY" })),
     { kind: "directory", slug: "clay", status: "TESTING", level: "TESTING" },
-    ...["exa", "firecrawl", "spider", "n8n", "cloudflare", "posthog", "figma"].map(slug => ({ kind: "directory", slug, status: "ACTIVE", level: "WEEKLY" })),
+    { kind: "directory", slug: "exa", status: "ACTIVE", level: "WEEKLY", headline: "I use Exa most weeks to find sources." },
+    ...["firecrawl", "spider", "n8n", "cloudflare", "posthog", "figma"].map(slug => ({ kind: "directory", slug, status: "ACTIVE", level: "WEEKLY" })),
     { kind: "typed", name: "Field Notes", status: "ACTIVE", level: "WEEKLY" },
   ]);
   expect(saves[0].args.operationId).toHaveLength(crypto.randomUUID().length);
 
   // The next step is the walkthrough; sharing every confirmed tool stays one section further on. It asks about the twelve
   // new picks and both seeded cards, which have a line but were saved before levels.
-  await builder.getByRole("link", { name: "Next: go through your tools one at a time" }).click();
+  const next = builder.getByRole("link", { name: "Next: go through your tools one at a time" });
+  await expect(next).toBeFocused();
+  await next.click();
   await expect(browserPage.getByRole("region", { name: "Go through your tools" })).toContainText(`${STAYING_PRIVATE + SHARED} tools are waiting for your answer.`);
-  const share = browserPage.getByRole("region", { name: "Share every confirmed tool" });
-  await share.getByRole("button", { name: "Choose your public handle" }).click();
+  const share = browserPage.getByRole("region", { name: "Share your tools" });
+  await share.getByRole("button", { name: "Pick your page address" }).click();
   const identity = browserPage.locator("#collection-profile");
   await expect(identity.getByLabel("Handle", { exact: true })).toBeFocused();
   await identity.getByLabel("Handle", { exact: true }).fill("synthetic-stack");
-  await identity.getByRole("button", { name: "Save public identity" }).click();
+  await identity.getByRole("button", { name: "Save your page details" }).click();
 
-  await share.getByRole("button", { name: "Preview sharing all confirmed tools" }).click();
+  await share.getByRole("button", { name: "Preview your page" }).click();
   await expect(share.getByRole("status")).toHaveText(`Preview ready. ${SHARED} card will be shared. ${STAYING_PRIVATE} will stay private until you fix them.`);
   await expect(share.getByRole("listitem").filter({ hasText: "Bad Link Tool" })).toHaveText("Bad Link Tool stays private: its saved link is not a public web address. Fix the link in your collection.");
-  await expect(share.getByRole("listitem").filter({ hasText: "Clay stays" })).toHaveText("Clay stays private: it has no line yet. Open it in your collection and add what it helps you do.");
+  // Every tool waiting for a line is named once, together, not one sentence each.
+  await expect(share.getByRole("listitem").filter({ hasText: "Clay" })).toHaveText(/^.*Clay.* stay private: they have no line yet\. Open each in your collection and add what it helps you do\.$/);
   const preview = share.getByRole("region", { name: "Your visitor’s view" });
   await expect(preview.locator("article.product-card")).toHaveCount(SHARED);
   await expect(preview).toContainText("@synthetic-stack");
@@ -164,7 +180,8 @@ async function noAxeViolations(browserPage: Page) {
   await preview.getByLabel("I approve making exactly this preview visible to anyone with the public link.").check();
   await publish.click();
   await expect(share.getByRole("status")).toHaveText(`Shared ${SHARED} tool. Your public page is live.`);
-  await expect(share.getByRole("link", { name: "https://public.example/synthetic-stack" })).toHaveAttribute("href", "https://public.example/synthetic-stack");
+  await expect(share.getByRole("heading", { name: "Your page is live." })).toBeVisible();
+  await expect(share.getByRole("link", { name: "public.example/synthetic-stack", exact: true })).toHaveAttribute("href", "https://public.example/synthetic-stack");
   const published = (await calls(browserPage)).filter(call => call.name === "publishSelected");
   expect(published.map(call => call.args)).toEqual([{ selections: [], shareAllConfirmed: true, expectedPublicationRevision: 0,
     expectedPreviewHash: expect.stringContaining("synthetic-share-all-") }]);
@@ -245,7 +262,7 @@ test("arrow keys keep the active option inside the scrolled listbox, including w
 test("ArrowUp on a fresh query makes the last option active, and Enter adds that option", async ({ page: browserPage }) => {
   await open(browserPage, DESKTOP, "light");
   const builder = browserPage.getByRole("region", { name: "Build your stack" });
-  await expect(builder.getByRole("button", { name: "GTM engineering", exact: true })).toBeVisible();
+  await expect(builder.getByText("Several at once?", { exact: false })).toBeVisible();
   const search = builder.getByRole("combobox", { name: "Search products" });
   const results = builder.getByRole("listbox", { name: "Matching products" });
   await search.fill("figma");
@@ -255,10 +272,68 @@ test("ArrowUp on a fresh query makes the last option active, and Enter adds that
   await expect(options.last()).toContainText("Add “ca”");
   const count = await options.count();
   expect(count).toBeGreaterThan(SEVERAL);
+  const byHand = builder.getByRole("button", { name: "Add a tool with its website" });
+  await expect(byHand).toHaveAttribute("aria-expanded", "false");
   await search.press("ArrowUp");
   expect((await search.getAttribute("aria-activedescendant"))?.endsWith(`option-${count - 1}`)).toBe(true);
   await search.press("Enter");
+  // Picking a tool the directory doesn't have opens the closed form at its name.
+  await expect(byHand).toHaveAttribute("aria-expanded", "true");
+  await expect(builder.getByLabel("Tool name")).toBeFocused();
+  await expect(builder.getByLabel("Tool name")).toHaveValue("ca");
+  await builder.getByRole("button", { name: "Add to list" }).click();
   await expect(builder.getByRole("list", { name: "Your list (1)" }).locator("strong")).toHaveText(["ca"]);
+});
+
+test("a tool added from search keeps the name its owner checks, not the search text (#242)", async ({ page: browserPage }) => {
+  await open(browserPage, DESKTOP, "light");
+  const builder = browserPage.getByRole("region", { name: "Build your stack" });
+  await expect(builder.getByText("Several at once?", { exact: false })).toBeVisible();
+  const search = builder.getByRole("combobox", { name: "Search products" });
+  const results = builder.getByRole("listbox", { name: "Matching products" });
+  // A website left in the form from something else never rides along with a pick from search.
+  await builder.getByText("Add a tool with its website").click();
+  await builder.getByLabel("Website (optional)").fill("notion.so");
+  await search.fill("field recorder");
+  await expect(results.getByRole("option").last()).toContainText("Add “field recorder”");
+  await search.press("ArrowUp");
+  await search.press("Enter");
+
+  // Nothing joins the list until the owner checks the name.
+  await expect(builder.getByRole("heading", { name: /^Your list/ })).toHaveCount(0);
+  const name = builder.getByLabel("Tool name");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("field recorder");
+  await expect(builder.getByLabel("Website (optional)")).toHaveValue("");
+  await name.fill("Field Recorder");
+  await builder.getByRole("button", { name: "Add to list" }).click();
+  await expect(builder.getByRole("list", { name: "Your list (1)" }).locator("strong")).toHaveText(["Field Recorder"]);
+  await expect(search).toBeFocused();
+
+  await builder.getByRole("button", { name: "Save 1 tool privately" }).click();
+  const saves = (await calls(browserPage)).filter(call => call.name === "saveSelection");
+  expect(saves.map(call => call.args.picks)).toEqual([[{ kind: "typed", name: "Field Recorder", status: "ACTIVE", level: "WEEKLY" }]]);
+});
+
+test("a list pasted from notes joins at once, by name where the directory doesn't know it", async ({ page: browserPage }) => {
+  await open(browserPage, PHONE, "light");
+  const builder = browserPage.getByRole("region", { name: "Build your stack" });
+  await expect(builder.getByText("Several at once?", { exact: false })).toBeVisible();
+  const search = builder.getByRole("combobox", { name: "Search products" });
+  await search.evaluate((input: HTMLInputElement, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text", text);
+    input.focus();
+    input.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, "- Notion\n- figma\n- Quillwright\n- Vercel\n- Notion\n");
+  await expect(search).toHaveValue("Notion, figma, Quillwright, Vercel");
+  await builder.getByRole("option").filter({ hasText: "Add all 4" }).click();
+  await expect(builder.getByRole("status")).toHaveText("Added 3 to your list. 1 already saved. 1 isn't in our product list, so its card shows the name as you typed it.");
+  await expect(builder.getByRole("list", { name: "Your list (3)" }).locator("strong")).toHaveText(["Notion", "Figma", "Quillwright"]);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  expect(await browserPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await noAxeViolations(browserPage);
 });
 
 test("a failed save keeps the tray and reuses its operation for the unchanged retry", async ({ page: browserPage }) => {

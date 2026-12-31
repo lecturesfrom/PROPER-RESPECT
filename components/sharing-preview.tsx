@@ -17,7 +17,7 @@ export function SharingPreview({ profile, current, busy, onPublish, refreshAccou
   const titleId = useId();
   return <section className="sharing-preview" aria-labelledby={titleId}>
     <h3 id={titleId}>Your visitor’s view</h3>
-    <p>This is the public information after your selected changes, including previously approved cards that you kept. Private originals and unselected details are excluded.</p>
+    <p>This is everything a visitor will see, including cards you shared before and kept. Nothing else you saved is on it.</p>
     {!current && <p role="status">Your saved collection or sharing choices changed. Preview again before publishing.</p>}
     {profile.cards.some(card => card.usageLink) && <p>The links on the backs of these cards open only if their own sharing settings allow it. Check that each shows nothing private, like other people’s contact details.</p>}
     <div className="card-grid">{profile.cards.map((card, index) => <ProductCard key={`${card.product.slug}-${index}`} card={card} index={index} goTo={card.goTo} />)}</div>

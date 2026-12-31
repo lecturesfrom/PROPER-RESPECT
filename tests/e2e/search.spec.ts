@@ -16,13 +16,13 @@ const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.s
   await page.goto("/search");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search people and tools");
   await expect(page.getByRole("tab", { name: "People" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText(["Keegan Moody@lecturesfrom", "Synthetic Ria@synthetic-ria", "Synthetic Sam@synthetic-sam"]);
+  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText([/^Keegan Moody@lecturesfrom.*GitHub.*Wispr Flow$/, /^Synthetic Ria@synthetic-ria.*Clay$/, /^Synthetic Sam@synthetic-sam.*Clay.*GitHub$/]);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
   await page.getByRole("searchbox", { name: "Name, handle or tool" }).fill("sam");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(atPath("/search?q=sam"));
-  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText(["Synthetic Sam@synthetic-sam"]);
+  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText([/^Synthetic Sam@synthetic-sam.*Clay.*GitHub$/]);
 
   await page.getByRole("searchbox", { name: "Name, handle or tool" }).fill("clay");
   await page.keyboard.press("Enter");
@@ -31,7 +31,7 @@ const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.s
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Tools" })).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(atPath("/search?q=clay&tab=tools"));
-  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText(["Clay1 person uses it now · 1 person used it before"]);
+  await expect(page.getByRole("tabpanel").getByRole("link")).toHaveText([/^Clay1 person uses it now · 1 person used it before$/]);
   expect(await fitsWidth(page)).toBe(true);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 }));
@@ -51,13 +51,21 @@ test("a tool page shows who uses it now and who used it before, each opening the
   expect(await page.title()).toContain("Clay: who uses it");
   const now = page.getByRole("region", { name: "Uses it now" });
   const before = page.getByRole("region", { name: "Used before" });
-  await expect(now.getByRole("link")).toHaveText(["Synthetic Sam@synthetic-sam · Daily"]);
-  await expect(before.getByRole("link")).toHaveText(["Synthetic Ria@synthetic-ria · Stopped using"]);
+  await expect(now.getByRole("link")).toHaveText(["Synthetic Sam@synthetic-sam · DailyEvery list starts here."]);
+  await expect(before.getByRole("link")).toHaveText(["Synthetic Ria@synthetic-ria · Stopped usingBuilt my first outbound lists with it."]);
   expect(await fitsWidth(page)).toBe(true);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const alongside = page.getByRole("region", { name: "Also on their pages" });
+  await expect(alongside.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "/tools/github");
   await before.getByRole("link").first().click();
   await expect(page).toHaveURL(atPath("/synthetic-ria"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Synthetic Ria");
+  // Her page leads on to the others who have Clay, so browsing never ends at one person.
+  const others = page.getByRole("region", { name: "Same tools, other people" });
+  await expect(others.getByRole("link")).toHaveText(["Synthetic Sam @synthetic-samCClay"]);
+  expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
+  await others.getByRole("link").click();
+  await expect(page).toHaveURL(atPath("/synthetic-sam"));
   expect((await page.goto("/tools/no-such-tool"))?.status()).toBe(NOT_FOUND);
 });
 

@@ -6,7 +6,8 @@ import { publicProfileValidator } from "./validators";
 import { productBrandEligibility, retainedProductBrand } from "./productBrands";
 import { projectPublicProfileV1, withHttpArtifacts } from "../src/domain/public-profile";
 import { handleSchema, RESERVED_HANDLES } from "../src/domain/handle";
-import { bySortName, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_CURSOR_MAX, TOOL_PEOPLE_PAGE } from "../src/domain/search-listing";
+import { ALONGSIDE_PEOPLE_READ, ALONGSIDE_TOOLS_READ, toolsAlongside, bySortName, COMMON_PEOPLE_READ, COMMON_TOOLS_READ, commonPages, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, NAMED_TOOL_PREFIX, SEARCH_RESULTS_MAX, searchListing, searchProblem, searchWords, TOOL_CURSOR_MAX, TOOL_PEOPLE_PAGE, PERSON_TOOLS_READ, personTools } from "../src/domain/search-listing";
+import { chosenDisplayName } from "../src/domain/display-name";
 import { isHttpUrl } from "../src/domain/http-url";
 import { isRelationshipLevel, type RelationshipLevel } from "../src/domain/relationship-level";
 import { listedUses, type ProductUses } from "../src/domain/product-uses";
@@ -80,6 +81,8 @@ export async function readPublishedProfile(ctx: QueryCtx, handle: string) {
   const links = profileLinks?.filter(link => isHttpUrl(link.url));
   return {
     ...profile,
+    // A sign-in email published as a name before 26 Dec 2026 is not shown again; the handle stands in until its owner picks one.
+    displayName: chosenDisplayName(profile.displayName) || profile.handle,
     ...(avatarUrl !== undefined && isHttpUrl(avatarUrl) && avatarUrl.length <= PUBLISHED_URL_MAX ? { avatarUrl } : {}),
     ...(links !== undefined ? { profileLinks: links } : {}),
     ...(preferredLinkUrl !== undefined && links?.some(link => link.url === preferredLinkUrl) ? { preferredLinkUrl } : {}),
@@ -146,6 +149,7 @@ export const restoreHandle = internalMutation({
     const summary = { handle: publication.handle, revision: publication.revision, cardCount: publication.profile.cards.length };
     if (!publication.takenDownAt) return { status: "not-taken-down" as const, ...summary };
     const record = { takenDownAt: publication.takenDownAt, takedownReason: publication.takedownReason };
+    if (publication.ownerDeletedAt) return { status: "account-deleted" as const, ...summary, ...record };
     if (args.dryRun) return { status: "ready" as const, ...summary, ...record };
     await ctx.db.patch(publication._id, { takenDownAt: undefined, takedownReason: undefined });
     await syncSearchListing(ctx, publication.handle);
@@ -273,7 +277,10 @@ type ListedCardValue = Omit<Doc<"listedCards">, "_id" | "_creationTime">;
 type ToolChange = { productSlug: string; productName?: string; searchText?: string; now: number; before: number };
 
 function sameRow<T extends object>(held: T, wanted: Partial<T>) {
-  return Object.entries(wanted).every(([key, value]) => held[key as keyof T] === value);
+  return Object.entries(wanted).every(([key, value]) => {
+    const before = held[key as keyof T];
+    return before === value || (Array.isArray(value) && JSON.stringify(before) === JSON.stringify(value));
+  });
 }
 
 async function changeToolCounts(ctx: MutationCtx, change: ToolChange) {
@@ -285,9 +292,12 @@ async function changeToolCounts(ctx: MutationCtx, change: ToolChange) {
     if (tool) await ctx.db.delete(tool._id);
     return;
   }
+  // A tool added by name is spelled by each person who adds it. Its page keeps the first spelling it was listed with,
+  // so a later "davinci resolve" never renames "DaVinci Resolve" for everyone.
+  const keepName = tool && change.productSlug.startsWith(NAMED_TOOL_PREFIX);
   const value = {
-    productSlug: change.productSlug, productName: change.productName ?? tool?.productName ?? change.productSlug,
-    searchText: change.searchText ?? tool?.searchText ?? change.productSlug, peopleNow, peopleBefore, people: peopleNow + peopleBefore,
+    productSlug: change.productSlug, productName: (keepName ? tool.productName : change.productName) ?? tool?.productName ?? change.productSlug,
+    searchText: (keepName ? tool.searchText : change.searchText) ?? tool?.searchText ?? change.productSlug, peopleNow, peopleBefore, people: peopleNow + peopleBefore,
   };
   if (!tool) await ctx.db.insert("listedTools", value);
   else if (!sameRow(tool, value)) await ctx.db.patch(tool._id, value);
@@ -329,7 +339,7 @@ export async function syncSearchListing(ctx: MutationCtx, handle: string) {
   const firstHeld = new Map(held.map(row => [row.productSlug, row] as const).reverse());
   const wanted = new Map((listing?.cards ?? []).map(card => [card.productSlug, {
     value: { handle, displayName: listing!.page.displayName, sortName: listing!.page.sortName, productSlug: card.productSlug,
-      productName: card.productName, usedBefore: card.usedBefore, levelLabel: card.levelLabel },
+      productName: card.productName, usedBefore: card.usedBefore, levelLabel: card.levelLabel, line: card.line },
     searchText: card.searchText,
   }] as const));
   const effects = [
@@ -355,21 +365,26 @@ function searchTerm(q: string) {
 const toolSummaryValidator = v.object({ slug: v.string(), name: v.string(), peopleNow: v.number(), peopleBefore: v.number() });
 const toolSummary = (tool: Doc<"listedTools">) => ({ slug: tool.productSlug, name: tool.productName, peopleNow: tool.peopleNow, peopleBefore: tool.peopleBefore });
 const toolGroupValidator = v.object({
-  people: v.array(v.object({ handle: v.string(), displayName: v.string(), levelLabel: v.string() })),
+  people: v.array(v.object({ handle: v.string(), displayName: v.string(), levelLabel: v.string(), line: v.optional(v.string()) })),
   nextAfter: v.union(v.string(), v.null()),
 });
 
 /** People with a listed page whose handle or name matches: the closest matches, shown A to Z. An empty search lists the first people A to Z. */
 export const searchPeople = query({
   args: { q: v.string() },
-  returns: v.object({ people: v.array(v.object({ handle: v.string(), displayName: v.string() })), more: v.boolean() }),
+  returns: v.object({ people: v.array(v.object({ handle: v.string(), displayName: v.string(), tools: v.array(v.string()) })), more: v.boolean() }),
   handler: async (ctx, { q }) => {
     const term = searchTerm(q);
     const rows = term
-      ? await ctx.db.query("listedPages").withSearchIndex("search_people", search => search.search("searchText", term)).take(SEARCH_RESULTS_MAX + 1)
+      ? await ctx.db.query("listedPages").withSearchIndex("search_people", search => search.search("searchText", searchWords(term))).take(SEARCH_RESULTS_MAX + 1)
       : await ctx.db.query("listedPages").withIndex("by_sort_name").take(SEARCH_RESULTS_MAX + 1);
     const people = rows.slice(0, SEARCH_RESULTS_MAX).sort(bySortName);
-    return { people: people.map(({ handle, displayName }) => ({ handle, displayName })), more: rows.length > SEARCH_RESULTS_MAX };
+    return { people: await Promise.all(people.map(async ({ handle, displayName, tools }) => {
+      if (tools) return { handle, displayName, tools };
+      // A row written before its page's tools were kept with it: name the ones search holds for the page.
+      const cards = await ctx.db.query("listedCards").withIndex("by_handle", q => q.eq("handle", handle)).take(PERSON_TOOLS_READ);
+      return { handle, displayName, tools: personTools(cards) };
+    })), more: rows.length > SEARCH_RESULTS_MAX };
   },
 });
 
@@ -380,7 +395,7 @@ export const searchTools = query({
   handler: async (ctx, { q }) => {
     const term = searchTerm(q);
     const rows = term
-      ? (await ctx.db.query("listedTools").withSearchIndex("search_tools", search => search.search("searchText", term)).take(SEARCH_RESULTS_MAX + 1))
+      ? (await ctx.db.query("listedTools").withSearchIndex("search_tools", search => search.search("searchText", searchWords(term))).take(SEARCH_RESULTS_MAX + 1))
       : await ctx.db.query("listedTools").withIndex("by_people").order("desc").take(SEARCH_RESULTS_MAX + 1);
     const tools = rows.slice(0, SEARCH_RESULTS_MAX);
     if (term) tools.sort((a, b) => a.productName.localeCompare(b.productName, "en"));
@@ -395,7 +410,7 @@ async function toolGroup(ctx: QueryCtx, productSlug: string, usedBefore: boolean
   }).take(TOOL_PEOPLE_PAGE + 1);
   const people = rows.slice(0, TOOL_PEOPLE_PAGE);
   return {
-    people: people.map(({ handle, displayName, levelLabel }) => ({ handle, displayName, levelLabel })),
+    people: people.map(({ handle, displayName, levelLabel, line }) => ({ handle, displayName, levelLabel, ...(line ? { line } : {}) })),
     nextAfter: rows.length > TOOL_PEOPLE_PAGE ? people[people.length - 1].sortName : null,
   };
 }
@@ -425,6 +440,38 @@ export const listedToolSlugs = query({
     if (handleSchema.safeParse(handle).data !== handle) return [];
     const rows = await ctx.db.query("listedCards").withIndex("by_handle", q => q.eq("handle", handle)).take(LISTED_TOOLS_MAX);
     return rows.map(row => row.productSlug);
+  },
+});
+
+/** Other listed pages with some of the same tools. Empty for a page that isn't listed. Reads a fixed, small number of rows. */
+export const pagesInCommon = query({
+  args: { handle: v.string() },
+  returns: v.array(v.object({ handle: v.string(), displayName: v.string(), tools: v.array(v.string()) })),
+  handler: async (ctx, { handle }) => {
+    if (handleSchema.safeParse(handle).data !== handle) return [];
+    const own = await ctx.db.query("listedCards").withIndex("by_handle", q => q.eq("handle", handle)).take(COMMON_TOOLS_READ);
+    // The index holds the people who use a tool now before the ones who used it before, so each group is read on its own
+    // and the two are put in one A to Z order before the limit. Past tools count as much as current ones here.
+    const rows = await Promise.all(own.map(async card => {
+      const groups = await Promise.all([false, true].map(usedBefore => ctx.db.query("listedCards")
+        .withIndex("by_product_people", q => q.eq("productSlug", card.productSlug).eq("usedBefore", usedBefore)).take(COMMON_PEOPLE_READ)));
+      return groups.flat().sort(bySortName).slice(0, COMMON_PEOPLE_READ);
+    }));
+    return commonPages(handle, rows.flat());
+  },
+});
+
+/** Other tools on the pages that list this one. Empty for a tool no listed page has. Reads a fixed, small number of rows. */
+export const toolsOnSamePages = query({
+  args: { slug: v.string() },
+  returns: v.array(v.object({ slug: v.string(), name: v.string() })),
+  handler: async (ctx, { slug }) => {
+    if (handleSchema.safeParse(slug).data !== slug) return [];
+    const groups = await Promise.all([false, true].map(usedBefore => ctx.db.query("listedCards")
+      .withIndex("by_product_people", q => q.eq("productSlug", slug).eq("usedBefore", usedBefore)).take(ALONGSIDE_PEOPLE_READ)));
+    const people = groups.flat().sort(bySortName).slice(0, ALONGSIDE_PEOPLE_READ);
+    const pages = await Promise.all(people.map(({ handle }) => ctx.db.query("listedCards").withIndex("by_handle", q => q.eq("handle", handle)).take(ALONGSIDE_TOOLS_READ)));
+    return toolsAlongside(slug, pages.flat());
   },
 });
 

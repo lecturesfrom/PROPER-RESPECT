@@ -104,7 +104,7 @@ test("one previewed approval shares every confirmed private card, archived inclu
   expect((await f.rows()).publications[0].cardPropIds).toEqual([active, testing, archived]);
 });
 
-test("a card that was already public keeps its approved projection; private edits stay private", async () => {
+test("an edit to a public card reaches the page on the next approved share, with its link and cost as approved", async () => {
   const f = await fixture();
   const shown = await f.addProp({ cost, costVisibility: "PRIVATE" });
   await f.addLink(shown, "https://tool-1.example/ref", "My referral");
@@ -119,13 +119,42 @@ test("a card that was already public keeps its approved projection; private edit
   expect(approved.cost).toEqual(cost);
   await f.t.run(ctx => ctx.db.patch(shown, { headline: "Private rewrite", relationshipVersion: SAVED_VERSION + 1 }));
   const added = await f.addProp();
+  // Saving alone changes nothing a visitor sees.
+  expect((await f.rows()).publications[0].profile.cards[0]).toEqual(approved);
 
   const preview = await publishAll(f.owner);
-  expect(preview).toMatchObject({ sharedCount: 1, remainingCount: 0 });
+  expect(preview).toMatchObject({ sharedCount: 1, remainingCount: 0, updatedCount: 1, detailsChanged: false });
   const stored = (await f.rows()).publications[0];
-  expect(stored.profile.cards[0]).toEqual(approved);
+  expect(stored.profile.cards[0]).toEqual({ ...approved, headline: "Private rewrite" });
   expect(stored.cardPropIds).toEqual([shown, added]);
   expect(await f.visibility(added)).toBe("PUBLIC");
+});
+
+test("with nothing new to share, an edited card or a new bio can still be approved on its own", async () => {
+  const f = await fixture();
+  const shown = await f.addProp({ level: "WEEKLY", goTo: false });
+  const untouched = await f.addProp();
+  await publishAll(f.owner);
+  const before = (await f.rows()).publications[0].profile.cards;
+  expect(await f.owner.query(api.onboarding.previewPublication, shareAll)).toMatchObject({ sharedCount: 0, updatedCount: 0, detailsChanged: false });
+
+  await f.t.run(ctx => ctx.db.patch(shown, { level: "STOPPED", status: "ARCHIVED", note: "Moved on.", startedAt: "2024-05-01", relationshipVersion: SAVED_VERSION + 1 }));
+  expect(await publishAll(f.owner)).toMatchObject({ sharedCount: 0, updatedCount: 1, detailsChanged: false });
+  expect((await f.rows()).publications[0]).toMatchObject({ cardPropIds: [shown, untouched], profile: { cards: [
+    { ...before[0], level: "STOPPED", status: "ARCHIVED", note: "Moved on.", startedAt: "2024-05-01" }, before[1]] } });
+
+  await f.t.run(ctx => ctx.db.patch(f.userId, { bio: "Now with a bio." }));
+  expect(await publishAll(f.owner)).toMatchObject({ sharedCount: 0, updatedCount: 0, detailsChanged: true });
+  expect((await f.rows()).publications[0].profile.bio).toBe("Now with a bio.");
+});
+
+test("a public card whose line was cleared keeps the words it was approved with", async () => {
+  const f = await fixture();
+  const shown = await f.addProp();
+  await publishAll(f.owner);
+  await f.t.run(ctx => ctx.db.patch(shown, { headline: "", note: "", relationshipVersion: SAVED_VERSION + 1 }));
+  expect(await f.owner.query(api.onboarding.previewPublication, shareAll)).toMatchObject({ updatedCount: 0 });
+  expect((await f.rows()).publications[0].profile.cards[0].headline).toBe("Headline 1");
 });
 
 test("share-all publishes each card's saved uses, the same as publishing it alone", async () => {

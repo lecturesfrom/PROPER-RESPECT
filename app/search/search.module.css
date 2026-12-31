@@ -32,13 +32,26 @@
 .list a:hover .name { text-decoration: underline; text-underline-offset: .2em; }
 .name { font-weight: 800; font-size: 1.2rem; min-width: 0; overflow-wrap: anywhere; }
 .meta { color: var(--secondary); font-size: .95rem; min-width: 0; overflow-wrap: anywhere; }
+.tool { display: inline-flex; align-items: center; gap: .85rem; min-width: 0; }
+/* What someone wrote about the tool: the reason to open their page, so it reads before anything else on the row. */
+.said { flex-basis: 100%; font-size: 1.15rem; line-height: 1.4; overflow-wrap: anywhere; }
 .more { display: inline-flex; align-items: center; min-height: 44px; margin-top: .75rem; font-weight: 700; color: var(--ink); text-underline-offset: .22em; }
 
-.groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.5rem, 4vw, 4rem); margin-top: clamp(2rem, 4vw, 3.5rem); }
+.toolTitle { --tool-mark: clamp(3.2rem, 8vw, 5.5rem); display: flex; align-items: center; gap: clamp(.8rem, 2vw, 1.4rem); }
+.toolTitle h1 { min-width: 0; }
+.add { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 52px; margin-top: 1.5rem; padding: .75rem 1.4rem; border: 3px solid var(--ink); background: var(--ink); color: var(--action-text); font-weight: 800; text-decoration: none; }
+.add:hover { background: var(--respect-red); border-color: var(--respect-red); }
+.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: clamp(1.5rem, 4vw, 4rem); margin-top: clamp(2rem, 4vw, 3.5rem); }
 .group { min-width: 0; }
 .group h2 { font-stretch: 62%; font-weight: 900; text-transform: uppercase; font-size: clamp(1.8rem, 3.5vw, 2.6rem); line-height: .95; }
-.count { color: var(--respect-red); }
 
-@media (max-width: 720px) {
-  .groups { grid-template-columns: minmax(0, 1fr); }
-}
+/* Where to go next from a tool: the other tools the same people list, each a link to its own page. */
+.alongside { --tool-mark: 2rem; margin-top: clamp(2.5rem, 5vw, 4.5rem); padding-top: 1.25rem; border-top: 3px solid var(--ink); }
+.alongside h2 { margin: 0; font-stretch: 62%; font-weight: 900; text-transform: uppercase; font-size: clamp(1.8rem, 3.5vw, 2.6rem); line-height: .95; }
+.alongside ul { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
+.alongside li { min-width: 0; }
+.alongside a { display: inline-flex; align-items: center; gap: .65rem; min-height: 48px; padding: .4rem 1rem .4rem .5rem; border: 2px solid var(--ink); color: var(--ink); font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.alongside a:hover { background: var(--ink); color: var(--action-text); }
+/* The tools on someone's row in a list of people. */
+.uses { --tool-mark: 1.6rem; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .45rem 1rem; margin-top: .35rem; }
+.uses > span { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; overflow-wrap: anywhere; }

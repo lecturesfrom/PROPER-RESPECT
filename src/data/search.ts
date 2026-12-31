@@ -2,23 +2,30 @@ import { fetchQuery } from "convex/nextjs";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
 import { handleSchema } from "@/src/domain/handle";
-import { bySortName, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_PEOPLE_PAGE, type SearchListing } from "@/src/domain/search-listing";
+import { bySortName, commonPages, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_PEOPLE_PAGE, searchWords, toolsAlongside, type CommonPage, type SearchListing, type ToolLink } from "@/src/domain/search-listing";
 import { getServerEnv } from "@/src/env";
 import { e2eSearchProfiles } from "./e2e-search-profiles";
 
 export type SearchPerson = { handle: string; displayName: string };
+/** A person with the first few tools on their page, so a list of people says what they run. */
+export type SearchPersonRow = SearchPerson & { tools: string[] };
 export type SearchTool = { slug: string; name: string; peopleNow: number; peopleBefore: number };
-export type ToolPerson = SearchPerson & { levelLabel: string };
+/** `line` is what their card says about the tool, in their words. Absent when it says nothing. */
+export type ToolPerson = SearchPerson & { levelLabel: string; line?: string };
 export type ToolGroup = { people: ToolPerson[]; nextAfter: string | null };
 export type ToolPageData = SearchTool & { now: ToolGroup; before: ToolGroup };
 
 // Every handle and slug here becomes a link path, so a row whose handle or slug isn't one is dropped.
 const linkName = z.string().refine(value => handleSchema.safeParse(value).data === value);
 const personSchema = z.object({ handle: linkName, displayName: z.string().min(1) });
+// An older backend sends no tools, and the row then shows the name alone.
+const personRowSchema = personSchema.extend({ tools: z.array(z.string().min(1)).catch([]) });
 const toolSchema = z.object({ slug: linkName, name: z.string().min(1), peopleNow: z.number().int().nonnegative(), peopleBefore: z.number().int().nonnegative() });
-const toolPersonSchema = personSchema.extend({ levelLabel: z.string().min(1) });
+const toolPersonSchema = personSchema.extend({ levelLabel: z.string().min(1), line: z.string().min(1).optional() });
+const toolLinkSchema = z.object({ slug: linkName, name: z.string().min(1) });
+const commonPageSchema = personSchema.extend({ tools: z.array(z.string().min(1)).min(1) });
 
-function kept<T>(schema: z.ZodType<T>, rows: readonly unknown[]): T[] {
+function kept<T>(schema: z.ZodType<T, unknown>, rows: readonly unknown[]): T[] {
   return rows.flatMap(row => {
     const parsed = schema.safeParse(row);
     return parsed.success ? [parsed.data] : [];
@@ -62,15 +69,14 @@ function fixtureTools(): (SearchTool & { searchText: string })[] {
 const summary = ({ slug, name, peopleNow, peopleBefore }: SearchTool): SearchTool => ({ slug, name, peopleNow, peopleBefore });
 
 /** People with a listed page, A to Z. An empty search shows the first people A to Z. */
-export async function searchPeople(q: string): Promise<{ people: SearchPerson[]; more: boolean }> {
+export async function searchPeople(q: string): Promise<{ people: SearchPersonRow[]; more: boolean }> {
   const term = q.trim();
   if (fixtureMode()) {
-    const found = fixtureListings().map(listing => listing.page).filter(page => !term || matches(page.searchText, term))
-      .sort(bySortName);
-    return { people: found.slice(0, SEARCH_RESULTS_MAX).map(({ handle, displayName }) => ({ handle, displayName })), more: found.length > SEARCH_RESULTS_MAX };
+    const found = fixtureListings().filter(({ page }) => !term || matches(page.searchText, searchWords(term))).sort((a, b) => bySortName(a.page, b.page));
+    return { people: found.slice(0, SEARCH_RESULTS_MAX).map(({ page }) => ({ handle: page.handle, displayName: page.displayName, tools: page.tools })), more: found.length > SEARCH_RESULTS_MAX };
   }
   const result = await fetchQuery(api.publicProfiles.searchPeople, { q: term }, convexUrl());
-  return { people: kept(personSchema, result.people), more: result.more };
+  return { people: kept(personRowSchema, result.people), more: result.more };
 }
 
 /** Tools on listed pages: A to Z for a search, or by how many people list them when the search is empty. */
@@ -78,7 +84,7 @@ export async function searchTools(q: string): Promise<{ tools: SearchTool[]; mor
   const term = q.trim();
   if (fixtureMode()) {
     const tools = fixtureTools();
-    const found = term ? tools.filter(tool => matches(tool.searchText, term)).sort((a, b) => byText(a.name, b.name)) : tools;
+    const found = term ? tools.filter(tool => matches(tool.searchText, searchWords(term))).sort((a, b) => byText(a.name, b.name)) : tools;
     return { tools: found.slice(0, SEARCH_RESULTS_MAX).map(summary), more: found.length > SEARCH_RESULTS_MAX };
   }
   const result = await fetchQuery(api.publicProfiles.searchTools, { q: term }, convexUrl());
@@ -87,12 +93,12 @@ export async function searchTools(q: string): Promise<{ tools: SearchTool[]; mor
 
 function fixtureGroup(slug: string, usedBefore: boolean, after: string | undefined): ToolGroup {
   const rows = fixtureListings().flatMap(listing => listing.cards.filter(card => card.productSlug === slug && card.usedBefore === usedBefore)
-    .map(card => ({ handle: listing.page.handle, displayName: listing.page.displayName, levelLabel: card.levelLabel, sortName: listing.page.sortName })))
+    .map(card => ({ handle: listing.page.handle, displayName: listing.page.displayName, levelLabel: card.levelLabel, ...(card.line ? { line: card.line } : {}), sortName: listing.page.sortName })))
     .filter(row => after === undefined || row.sortName > after)
     .sort(bySortName);
   const people = rows.slice(0, TOOL_PEOPLE_PAGE);
   return {
-    people: people.map(({ handle, displayName, levelLabel }) => ({ handle, displayName, levelLabel })),
+    people: people.map(({ handle, displayName, levelLabel, line }) => ({ handle, displayName, levelLabel, ...(line ? { line } : {}) })),
     nextAfter: rows.length > TOOL_PEOPLE_PAGE ? people[people.length - 1].sortName : null,
   };
 }
@@ -128,6 +134,34 @@ export async function getListedToolSlugs(handle: string): Promise<ReadonlySet<st
   } catch {
     // An older backend without search, or a failed read: the page shows its cards without tool links.
     return new Set();
+  }
+}
+
+/** Other listed pages with some of the same tools. Empty when the page isn't listed, or when search can't be read. */
+export async function getPagesInCommon(handle: string): Promise<CommonPage[]> {
+  if (fixtureMode()) {
+    const listings = fixtureListings();
+    const own = new Set(listings.find(listing => listing.page.handle === handle)?.cards.map(card => card.productSlug));
+    return commonPages(handle, listings.flatMap(({ page, cards }) => cards.filter(card => own.has(card.productSlug)).map(card => ({ ...page, ...card }))));
+  }
+  const url = process.env.NEXT_PUBLIC_CONVEX_URL;
+  if (!url) return [];
+  try {
+    return kept(commonPageSchema, await fetchQuery(api.publicProfiles.pagesInCommon, { handle }, { url }));
+  } catch {
+    // An older backend, or a failed read: the page shows without this list.
+    return [];
+  }
+}
+
+/** Other tools on the pages that list this one. Empty when there are none, or when search can't be read. */
+export async function getToolsOnSamePages(slug: string): Promise<ToolLink[]> {
+  if (fixtureMode()) return toolsAlongside(slug, fixtureListings().filter(({ cards }) => cards.some(card => card.productSlug === slug)).flatMap(({ cards }) => cards));
+  try {
+    return kept(toolLinkSchema, await fetchQuery(api.publicProfiles.toolsOnSamePages, { slug }, convexUrl()));
+  } catch {
+    // An older backend, or a failed read: the tool page shows without this list.
+    return [];
   }
 }
 

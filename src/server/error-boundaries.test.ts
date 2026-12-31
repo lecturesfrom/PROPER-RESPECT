@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import CollectionError from "@/app/app/error";
 import ProfileError from "@/app/[handle]/error";
+import PageError from "@/app/error";
 import GlobalError from "@/app/global-error";
 
 type BoundaryProps = { error: Error & { digest?: string }; retry: () => void; reset: () => void };
@@ -28,6 +29,7 @@ const boundaries: [string, Boundary][] = [
   ["the private collection", CollectionError],
   ["the whole site", GlobalError],
   ["a public page", ProfileError],
+  ["search and tool pages", PageError],
 ];
 
 describe.each(boundaries)("the error boundary for %s", (_, Boundary) => {

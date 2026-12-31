@@ -1,11 +1,55 @@
-.name {
-  overflow-wrap: anywhere;
-}
+.head { padding-bottom: clamp(1.5rem, 4vw, 3rem); }
+.name { margin: 0; font-family: var(--homepage-sans), Arial, sans-serif; font-size: clamp(2.75rem, 9vw, 7.5rem); font-stretch: 62%; font-weight: 900; line-height: .9; text-transform: uppercase; overflow-wrap: anywhere; text-wrap: balance; }
+.name a { color: inherit; text-decoration: none; }
+.name a:hover { text-decoration: underline; text-decoration-thickness: .05em; text-underline-offset: .08em; }
+.bio { max-width: 42rem; margin: 1rem 0 0; font-size: clamp(1.05rem, 2.2vw, 1.3rem); line-height: 1.5; overflow-wrap: anywhere; }
+.links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: .5rem 0 0; padding: 0; list-style: none; }
+.links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; text-underline-offset: .22em; overflow-wrap: anywhere; }
+.counts { margin: 1.25rem 0 0; font-size: 1.15rem; font-weight: 800; }
 
-.bio {
-  max-width: 42rem;
-  margin: 1.5rem 0 0;
-  font-size: clamp(1rem, 2.2vw, 1.25rem);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+/* Every tool at a glance. One row to swipe on a phone, all of them on a wide screen. */
+.tools { display: flex; flex-wrap: wrap; gap: .5rem; margin: .9rem 0 0; padding: 0; list-style: none; }
+.tools a { --tool-mark: 1.75rem; display: inline-flex; align-items: center; gap: .55rem; box-sizing: border-box; min-height: 44px; max-width: 18rem; padding: .4rem .9rem .4rem .5rem; border: 1px solid var(--line); color: var(--ink); background: var(--paper); font-weight: 700; text-decoration: none; }
+.tools a span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tools a:hover { border-color: var(--ink); }
+.tools a:focus-visible, .links a:focus-visible, .joinLinks a:focus-visible, .foot a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.share { margin-top: 1.25rem; }
+.share > p { margin: 0 0 .5rem; font-weight: 700; color: var(--secondary); }
+
+.shelf + .shelf { margin-top: clamp(2.5rem, 6vw, 5rem); }
+.shelfTitle { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 1rem; padding-top: .9rem; border-top: 3px solid var(--ink); font-family: var(--homepage-sans), Arial, sans-serif; font-size: clamp(1.8rem, 4vw, 2.8rem); font-stretch: 62%; font-weight: 900; line-height: 1; text-transform: uppercase; }
+.shelfTitle span { color: var(--respect-red); }
+.shelf :global(.card-grid) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+.card { min-width: 0; scroll-margin-top: 1rem; }
+.card:target { outline: 4px solid var(--focus-ring); outline-offset: 5px; }
+
+/* Where to go next: other people's pages, each naming what the two share. */
+.common { padding: 0 clamp(1rem, 4vw, 4rem) clamp(2.5rem, 6vw, 5rem); }
+.common ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.common a { display: block; box-sizing: border-box; height: 100%; padding: 1.1rem 1.25rem; border: 1px solid var(--ink); color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.common a:hover { background: var(--panel); }
+.common a:hover strong { text-decoration: underline; text-underline-offset: .2em; }
+.common a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.common strong { font-size: 1.25rem; font-weight: 800; }
+.common small { color: var(--secondary); font-size: .95rem; }
+/* A handle moves to the next line whole, rather than breaking at its hyphen. */
+.common small { display: inline-block; }
+.commonTools { --tool-mark: 1.6rem; display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .85rem; }
+.commonTools > span { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; }
+
+/* Black on the brand's yellow in both themes, as the share image is. */
+.join { padding: clamp(2rem, 6vw, 5rem) clamp(1.25rem, 4vw, 5rem); background: #ffe600; color: #000; }
+.join h2 { margin: 0; font-family: var(--homepage-sans), Arial, sans-serif; font-size: clamp(2.4rem, 7vw, 5.5rem); font-stretch: 62%; font-weight: 900; line-height: .9; text-transform: uppercase; }
+.join p { max-width: 34rem; margin: 1rem 0 0; font-size: 1.15rem; font-weight: 600; line-height: 1.45; }
+.joinLinks { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+.joinLinks a { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 52px; padding: .75rem 1.4rem; border: 3px solid #000; color: #000; font-weight: 800; text-decoration: none; }
+.joinLinks a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.joinLinks a:focus-visible { outline-color: #000; }
+.joinLinks .joinPrimary { background: #000; color: #fff; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; padding: 1rem clamp(1.25rem, 4vw, 5rem); }
+.foot a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: inherit; text-underline-offset: .22em; }
+
+@media (max-width: 640px) {
+  .tools { flex-wrap: nowrap; margin-inline: calc(-1 * clamp(1rem, 4vw, 4rem)); padding: .35rem clamp(1rem, 4vw, 4rem); overflow-x: auto; scrollbar-width: none; }
+  .tools li { flex: 0 0 auto; }
 }

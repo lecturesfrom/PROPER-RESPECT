@@ -25,7 +25,9 @@ import { activityHeadline, cadenceEnd, FRONT_ARTIFACT_LIMIT, normalizeSeries } f
 import { productUseLabels } from "@/src/domain/product-uses";
 import { creditHref, creditText, listedCredit } from "@/src/domain/props-credit";
 import { ownerLine } from "@/src/domain/system-lines";
+import { toolColor, toolInitials } from "@/src/domain/tool-color";
 import { reportHref } from "@/src/domain/report-link";
+import { listedToolSlug } from "@/src/domain/search-listing";
 import { privateUsageCardSchema, type PrivateUsageCard } from "@/src/domain/private-usage-card";
 import { UsageChart } from "./usage-chart";
 import { PrivateUsageCardDetails, PrivateUsageCardPreview } from "./private-usage-card-details";
@@ -140,7 +142,7 @@ function cardLogo({ brand, verifiedAssets, icon, logoUrl, surface, failed }: {
   return logoUrl && !failed.includes(logoUrl) ? { url: logoUrl } : {};
 }
 
-function ProductLogo({ logo, mark, onFailed }: { logo: CardLogo; mark: string; onFailed: (url: string) => void }) {
+function ProductLogo({ logo, mark, color, onFailed }: { logo: CardLogo; mark: string; color: string; onFailed: (url: string) => void }) {
   const { url } = logo;
   return (
     <span
@@ -148,6 +150,7 @@ function ProductLogo({ logo, mark, onFailed }: { logo: CardLogo; mark: string; o
       data-logo-layout={logo.layout}
       data-logo-mode={logo.mode}
       data-logo-provider={logo.provider}
+      style={url ? undefined : { backgroundColor: color }}
       aria-hidden="true"
     >
       {url ? (
@@ -579,7 +582,8 @@ export function ProductCard({
 }) {
   const brandPreview = displayMode === "brand-preview";
   // A plain path, never a link the owner typed: the slug was checked as a handle-shaped name when the page was read.
-  const toolHref = toolPageLink && !brandPreview && !sample && audience === "visitor" ? `/tools/${card.product.slug}` : undefined;
+  const toolSlug = toolPageLink && !brandPreview && !sample && audience === "visitor" ? listedToolSlug(card.product) : null;
+  const toolHref = toolSlug ? `/tools/${toolSlug}` : undefined;
   // An invented sample keeps its own wording and never ages.
   const today = sample ? undefined : readOn ?? new Date().toISOString().slice(0, 10);
   const parsedUsage = audience === "owner" && !brandPreview && privateUsage
@@ -602,7 +606,7 @@ export function ProductCard({
   const topLine = !brandPreview && relationshipConfirmed ? cardTopLine(card) : cardStatus;
   const ownerGoTo = !brandPreview && relationshipConfirmed && goTo;
   // What Details adds, in a visitor's words: since when, and how much where the card has numbers.
-  const backSays = card.activity || card.measurements?.length ? "How long and how much" : "How long I've used it";
+  const backSays = card.activity || card.measurements?.length ? "How long and how much" : card.startedAt ? "How long I've used it" : "More about it";
   const footerLabel = ([[brandPreview, "Brand identity"], [!relationshipConfirmed, "Needs your review"], [ownerGoTo, "Go-to"]] as const)
     .find(([applies]) => applies)?.[1] ?? backHint ?? backSays;
   const useLabels = brandPreview ? [] : productUseLabels(card.product.slug, card.uses);
@@ -660,12 +664,7 @@ export function ProductCard({
   const logo = deferBrandAssets ? { ...chosenLogo, url: undefined } : chosenLogo;
   const wordmark = logo.layout === "wordmark";
   const markFailed = (url: string) => setFailedLogoUrls(urls => urls.includes(url) ? urls : [...urls, url]);
-  const mark = card.product.name
-    .split(/\s+/)
-    .map((word) => word[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const mark = toolInitials(card.product.name, 2);
 
   // Focus follows the turn. A card in view stays where the visitor pressed it; one whose top is above the screen (Details pressed
   // at its foot) brings its back's top into view, and closing brings Details back into view.
@@ -737,15 +736,15 @@ export function ProductCard({
         : <ProductBrandFonts snapshot={brand} />}
       <div ref={frontRef} className="card-front" aria-hidden={isFlipped} inert={isFlipped}>
         <div className="card-topline">
-          {!wordmark && <ProductLogo logo={logo} mark={mark} onFailed={markFailed} />}
+          {!wordmark && <ProductLogo logo={logo} mark={mark} color={toolColor(card.product.name)} onFailed={markFailed} />}
           <div className="card-title">
             {sample ? <div className="card-eyebrow-row"><p className="eyebrow">{topLine}</p><span className="card-sample-tag">Sample</span></div>
               : <p className="eyebrow">{topLine}</p>}
             {/* A wordmark shows the name, so the heading keeps it for screen readers only. */}
             <h2 className={wordmark ? "card-product-name" : undefined}>{toolHref && !wordmark ? <a className="card-tool-link" href={toolHref}>{card.product.name}</a> : card.product.name}</h2>
             {wordmark && (toolHref
-              ? <a className="card-tool-link" href={toolHref} aria-label={`${card.product.name}: who uses it`}><ProductLogo logo={logo} mark={card.product.name} onFailed={markFailed} /></a>
-              : <ProductLogo logo={logo} mark={card.product.name} onFailed={markFailed} />)}
+              ? <a className="card-tool-link" href={toolHref} aria-label={`${card.product.name}: who uses it`}><ProductLogo logo={logo} mark={card.product.name} color={toolColor(card.product.name)} onFailed={markFailed} /></a>
+              : <ProductLogo logo={logo} mark={card.product.name} color={toolColor(card.product.name)} onFailed={markFailed} />)}
           </div>
           {webLink && <div className="card-destination"><a
             className="card-visit"
@@ -758,8 +757,8 @@ export function ProductCard({
           </a>{disclosure && <span className="card-link-disclosure">{disclosure}</span>}</div>}
         </div>
 
-        {headlineText && <p className="card-headline" data-length={headlineLength(headlineText)}><HeadlineText text={headlineText} accent={brandPreview ? undefined : headlineAccent} colour={accentColour} /></p>}
-        {reason && <p className="card-reason">{reason}</p>}
+        {headlineText && <p className="card-headline" dir="auto" data-length={headlineLength(headlineText)}><HeadlineText text={headlineText} accent={brandPreview ? undefined : headlineAccent} colour={accentColour} /></p>}
+        {reason && <p className="card-reason" dir="auto">{reason}</p>}
         {!!useLabels.length && <div className="card-uses-block">
           <p className="card-uses-lead">{pastUse ? "I used it to" : "I use it to"}</p>
           <ul className="card-uses" aria-label={pastUse ? "What I used it for" : "What I use it for"}>{useLabels.map(label => <li key={label}>{label}</li>)}</ul>
@@ -807,10 +806,10 @@ export function ProductCard({
       >
         {/* The back is the same branded object: its logo and name as on the front. */}
         <div className="card-back-topline">
-          {!wordmark && <ProductLogo logo={logo} mark={mark} onFailed={markFailed} />}
+          {!wordmark && <ProductLogo logo={logo} mark={mark} color={toolColor(card.product.name)} onFailed={markFailed} />}
           <div className="card-title">
             <h2 ref={backHeadingRef} id={`${cardId}-back-title`} tabIndex={-1} className={wordmark ? "card-product-name" : undefined}>{card.product.name}</h2>
-            {wordmark && <ProductLogo logo={logo} mark={card.product.name} onFailed={markFailed} />}
+            {wordmark && <ProductLogo logo={logo} mark={card.product.name} color={toolColor(card.product.name)} onFailed={markFailed} />}
           </div>
           <button type="button" className="close-button" onClick={closeCard}>
             Close details
@@ -826,9 +825,10 @@ export function ProductCard({
             {!brandPreview && <>
               {ownerGoTo && <p className="card-go-to">Go-to</p>}
               {!relationshipConfirmed && <p>Needs your review</p>}
-              <p className="relationship-date">
-                {!relationshipConfirmed ? "Relationship not confirmed" : card.startedAt ? `Since ${yearOf(card.startedAt)}` : "Start date not supplied"}
-              </p>
+              {/* A visitor isn't told about a date nobody gave; its owner is, because they can add one. */}
+              {(!relationshipConfirmed || card.startedAt || audience === "owner") && <p className="relationship-date">
+                {!relationshipConfirmed ? "Relationship not confirmed" : card.startedAt ? `Since ${yearOf(card.startedAt)}` : "No start date yet"}
+              </p>}
             </>}
           </div>
           {!brandPreview && (note ? <blockquote>{note}</blockquote> : missingLine && <p>{missingLine}</p>)}

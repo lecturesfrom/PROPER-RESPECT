@@ -27,6 +27,7 @@ vi.mock("@clerk/nextjs", () => ({
   useUser: () => ({ user: { fullName: "Test owner", imageUrl: "" } }),
   useAuth: () => ({ isLoaded: auth.clerkLoaded, getToken: vi.fn() }),
   useClerk: () => ({ openUserProfile: vi.fn() }),
+  useReverification: (fetcher: () => unknown) => fetcher,
 }));
 
 vi.mock("convex/react", async (importOriginal) => ({
@@ -85,7 +86,7 @@ test("a signed-out Clerk session leads with the stack builder and keeps the usag
   auth.clerkSignedIn = false;
   const html = render();
   expect(html).toContain("<h1>Start your collection</h1>");
-  expect(html).toContain("Sign in to save 0 tools</button>");
+  expect(html).toContain("Sign in to save your list</button>");
   expect(html).toContain("Already have usage data?</h2>");
   expect(html).toContain(">Sign in</button>");
   expect(auth.protectedQuery).not.toHaveBeenCalled();
@@ -139,9 +140,9 @@ test.each([
     hasClaimedPublicIdentity: claimed, hasPublicationAtCurrentHandle: published,
   };
   const html = render();
-  const navigationStart = html.indexOf('<nav class="collection-navigation"');
+  const navigationStart = html.indexOf('<nav aria-label="Your collection workspace"');
   const navigation = html.slice(navigationStart, html.indexOf("</nav>", navigationStart));
-  expect(navigation.split('href="#').slice(1).map(link => link.slice(0, link.indexOf('"')))).toEqual(["build-stack", "private-collection-title", "add-product", "collection-profile", "collection-sharing", "collection-sources"]);
+  expect(navigation.split('href="#').slice(1).map(link => link.slice(0, link.indexOf('"')))).toEqual(["build-stack", "private-collection-title", "collection-profile", "share-all", "private-collection-title", "collection-sources", "collection-data"]);
   const main = html.slice(html.indexOf("</nav>", navigationStart));
   const positions = firstRunSections.map(marker => main.indexOf(marker));
   expect(positions.every(position => position >= 0)).toBe(true);
@@ -184,13 +185,13 @@ test("private collection and simple owner-described product entry precede option
   const html = render();
   expect(html).toContain("Add a tool");
   expect(html.indexOf("Add a tool")).toBeLessThan(html.indexOf('id="collection-profile"'));
-  expect(html).toContain("Name a tool and choose how you use it.");
+  expect(html).toContain("Add one tool with a note");
   expect(html).not.toContain('name="slug"');
   expect(html).not.toMatch(/name="website"[^>]*required/);
   expect(html).toContain("Preview sharing");
   expect(html).not.toContain("Publish selected cards");
   expect(html).not.toContain('name="primaryMetric"');
-  expect(html).toContain("Files are not parsed or unpacked automatically");
+  expect(html).toContain("Nothing is read out of it for you");
   expect(html).toMatch(/accept="[^"]*\.json,[^"]*\.xlsx,[^"]*\.zip"[^>]*name="evidence"/);
   expect(html).toContain('<option value="Devin">Devin (cloud)</option>');
   expect(html).toContain('<option>Devin Desktop</option>');
@@ -269,23 +270,24 @@ test.each([
     connectors: [], drafts: [], evidence: [], privateInventoryAvailable: true,
   };
   const html = render().replace(/<!--.*?-->/g, "");
-  const checkbox = html.match(/<input[^>]*type="checkbox"[^>]*\/>\s*Share this saved card/)?.[0];
+  const checkbox = html.match(/<input[^>]*type="checkbox"[^>]*\/>\s*Show it on my page/)?.[0];
   expect(checkbox).toBeDefined();
   if (membership === true) {
     expect(checkbox).toContain('checked=""');
-    expect(html).toContain("Already public at /current.");
-    expect(html).toContain("Include saved version");
+    expect(html).toContain("Already on your page at /current.");
+    expect(html).toContain("Update it on my page");
   } else {
     expect(checkbox).not.toContain('checked=""');
-    expect(html).not.toContain("Already public");
-    expect(html).not.toContain("Include saved version");
+    expect(html).not.toContain("Already on your page");
+    expect(html).not.toContain("Update it on my page");
   }
   if (publication === true) {
     expect(html).toMatch(/<a href="\/current"[^>]*>Open current public page/);
-    expect(html).toContain("Copy profile link");
+    expect(html).toContain('aria-label="Your live page"');
+    expect(html).toContain(">Copy link</button>");
   } else {
     expect(html).not.toContain("Open current public page");
-    expect(html).not.toContain("Copy profile link");
+    expect(html).not.toContain('aria-label="Your live page"');
   }
   if (publication === false) expect(html).toContain("Nothing is published at /current yet.");
   else expect(html).not.toContain("Nothing is published at /current yet.");
@@ -299,11 +301,11 @@ test("absent identity capability keeps sharing disabled without claiming a publi
     cards: [], connectors: [], drafts: [], evidence: [], privateInventoryAvailable: true,
   };
   const html = render();
-  expect(html).toContain("Public identity status is unavailable. Reload before previewing sharing.");
+  expect(html).toContain("We couldn&#x27;t check your page address. Reload before previewing.");
   expect(html).toMatch(/<button[^>]*disabled[^>]*>Preview sharing<\/button>/);
   expect(html).toContain("Nothing is published yet.");
   expect(html).not.toContain("Nothing is published at /current yet.");
-  expect(html).not.toContain("Set up your public identity");
+  expect(html).not.toContain("Ready to preview a public page?");
   expect(html).not.toContain("Open current public page");
 });
 
