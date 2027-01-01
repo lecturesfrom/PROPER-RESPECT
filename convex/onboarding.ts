@@ -1,3 +1,4 @@
+import { internal } from "./_generated/api";
 import { reviewedMeasurementsForPublication } from "./retainedEvidence";
 import { sameGithubRefreshBinding, validGithubRefreshBinding, type GithubRefreshBinding } from "./githubRefreshIdentity";
 import { relationshipLinks } from "./relationshipLinks";
@@ -1026,7 +1027,14 @@ export const publishSelected = mutation({
       }
       if (refresh) {
         if (existingRefresh) await ctx.db.patch(existingRefresh._id, refresh);
-        else await ctx.db.insert("metricSubscriptions", refresh);
+        else {
+          const subscriptionId = await ctx.db.insert("metricSubscriptions", refresh);
+          const activity = selection.activity;
+          if (refresh.metricKey === "github.contributions" && activity &&
+              (activity.freshness !== "FRESH" || Date.now() - Date.parse(activity.capturedAt) > 36 * 60 * 60_000)) {
+            await ctx.scheduler.runAfter(0, internal.connectors.catchUpGithub, { subscriptionId, expectedAttempt: null });
+          }
+        }
       }
       if (!selection.publish) {
         if (prop.visibility === "PUBLIC") await ctx.db.patch(prop._id, { visibility: "PRIVATE" });

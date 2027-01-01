@@ -626,8 +626,8 @@ for (const login of ["synthetic-account", "replacement-account"]) test(`reconnec
   }
 });
 
-test("fresh replacement-account preview grants only the new generation and refreshes end to end", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
+test("fresh replacement-account approval catches up a stale calendar before the next daily run", async () => {
+  vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-06T10:00:00.000Z"));
   const f = await fixture();
   const old = await f.t.query(prepare, { subscriptionId: f.ids.subscriptionId });
@@ -648,7 +648,7 @@ test("fresh replacement-account preview grants only the new generation and refre
   }
   f.fetcher.mockClear();
   vi.setSystemTime(new Date("2026-10-06T10:00:01.000Z"));
-  await f.call();
+  await f.t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(f.fetcher).toHaveBeenCalledOnce();
   const state = await f.state();
   expect(state.published?.profile.cards[0].activity).toMatchObject({ total: 7, capturedAt: "2026-10-06T10:00:01.000Z" });
@@ -658,6 +658,9 @@ test("fresh replacement-account preview grants only the new generation and refre
   expect(subscriptions.find(subscription => subscription._id === f.ids.subscriptionId)).toMatchObject({
     githubBinding: { providerAccountId: "U_synthetic-account", generation: 1 }, revokedAt: expect.any(String),
   });
+  vi.setSystemTime(new Date("2026-10-06T10:30:00.000Z"));
+  await f.call();
+  expect((await f.state()).published?.profile.cards[0].activity?.capturedAt).toBe("2026-10-06T10:30:00.000Z");
   const originalRevocation = subscriptions.find(subscription => subscription._id === f.ids.subscriptionId)!.revokedAt;
   const currentGrant = subscriptions.find(subscription => subscription._id !== f.ids.subscriptionId)!;
   vi.setSystemTime(new Date("2026-10-06T11:00:00.000Z"));
@@ -668,4 +671,32 @@ test("fresh replacement-account preview grants only the new generation and refre
   await owner.mutation(makeFunctionReference<"mutation">("connectors:revokeConnector"), { connectorId: f.ids.connectorId });
   expect((await f.t.run(ctx => ctx.db.get(f.ids.subscriptionId)))?.revokedAt).toBe(originalRevocation);
   expect((await f.t.run(ctx => ctx.db.get(currentGrant._id)))?.revokedAt).toBe("2026-10-06T11:00:00.000Z");
+});
+
+test("a temporary GitHub outage gets one bounded retry and only the successful capture goes public", async () => {
+  vi.useFakeTimers();
+  const f = await fixture();
+  f.fetcher.mockResolvedValueOnce(response("synthetic-account", 503));
+  await f.call();
+  expect((await f.state()).published?.profile.cards[0].activity).toMatchObject({ total: 3, freshness: "STALE" });
+  await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(f.fetcher).toHaveBeenCalledTimes(2);
+  const state = await f.state();
+  expect(state.published?.profile.cards[0].activity).toMatchObject({ total: 7, freshness: "FRESH" });
+  expect(state.signals).toHaveLength(1);
+  expect((await attempts(f.t)).map(row => row.outcome)).toEqual(["FAILURE", "SUCCESS"]);
+  expectNoSecrets(await attempts(f.t));
+});
+
+test.each(["revoked", "still down", "unauthorized", "superseded"])("GitHub catch-up stops when %s", async mode => {
+  vi.useFakeTimers();
+  const f = await fixture(vi.fn(async () => response("synthetic-account", mode === "unauthorized" ? 401 : 503)));
+  await f.call();
+  if (mode === "revoked") await f.t.run(ctx => ctx.db.patch(f.ids.subscriptionId, { revokedAt: new Date().toISOString() }));
+  if (mode === "superseded") {
+    f.fetcher.mockResolvedValueOnce(response());
+    await f.call();
+  }
+  await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(f.fetcher).toHaveBeenCalledTimes(mode === "still down" || mode === "superseded" ? 2 : 1);
 });
