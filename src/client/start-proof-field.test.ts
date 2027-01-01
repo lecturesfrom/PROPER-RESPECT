@@ -28,7 +28,7 @@ test("with proof it offers the date once, and warns when the owner's date is ear
 test("the result of a search says where it looked and when it couldn't look at everything", () => {
   expect(searchNotice("Clay", "me@example.test", { found: 2, removed: 1, whole: true })).toBe("Found in me@example.test.");
   expect(searchNotice("Clay", "me@example.test", { found: 0, removed: 0, whole: true })).toBe("No bill or sign up email for Clay in me@example.test.");
-  expect(searchNotice("Clay", "me@example.test", { found: 1, removed: 0, whole: false })).toContain("an older one may exist");
+  expect(searchNotice("Clay", "me@example.test", { found: 1, removed: 0, whole: false })).toContain("another one may exist");
   // The email is still in the mailbox, but its owner took it out of here.
   expect(searchNotice("Clay", "me@example.test", { found: 0, removed: 1, whole: true })).toBe("You removed the email that showed it, so it stays removed.");
 });

@@ -48,7 +48,7 @@ function confirmedSender(message: unknown): boolean {
 /**
  * Finds one tool's first and latest bill and its sign up email, at the owner's press. It reads the same three headers as
  * discovery and Gmail's own check of the sender, never a message's text, and hands back at most three originals. `whole`
- * is false when some matching mail went unread, so an older bill may exist.
+ * is false when some matching mail went unread, so another bill may exist.
  */
 export async function findStartMail(
   input: { accessToken: string; providerAccountId: string; product: StartProduct }, fetcher: typeof fetch = fetch,
@@ -75,9 +75,9 @@ export async function findStartMail(
   // Looked for whatever the oldest showed: a recent bill still proves something when the old mail is all failed payments.
   const lastBill = await firstOf(billed.ids.slice(0, NEWEST_READ), "BILL");
   const signUp = await firstOf(signed.ids.slice(-OLDEST_READ).reverse(), "SIGNUP");
-  // The ends were read. With nothing found at the old end, the mail between them may still hold one.
-  const reached = (capture: StartMailCapture | undefined, listed: number, sample: number) => capture !== undefined || listed <= sample;
-  const whole = billed.whole && signed.whole && reached(firstBill, billed.ids.length, OLDEST_READ) && reached(signUp, signed.ids.length, OLDEST_READ);
+  // Only the two ends were read. An end that held nothing leaves the mail between them in question, unless all of it was read.
+  const settled = (ids: readonly string[], ...ends: (StartMailCapture | undefined)[]) => ends.every(Boolean) || ids.every(id => read.has(id));
+  const whole = billed.whole && signed.whole && settled(billed.ids, firstBill, lastBill) && settled(signed.ids, signUp);
   const found = [signUp, firstBill, lastBill].filter(capture => capture !== undefined);
   return { captures: [...new Map(found.map(capture => [capture.signal.sourceRecordId, capture])).values()], readCount: read.size, whole };
 }

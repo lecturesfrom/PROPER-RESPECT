@@ -76,6 +76,11 @@ describe("finding when someone started from their own mailbox", () => {
     expect(result.captures.map(capture => capture.signal.sourceRecordId)).toEqual(["recent"]);
     expect(result.whole).toBe(false);
   });
+  it("says so when a later bill may sit behind newer failed payments", async () => {
+    const result = await findStartMail(input, mailbox([bill("first", "2019-12-01T00:00:00Z"), ...failed.slice(0, 14), bill("later", "2021-02-15T00:00:00Z"), ...failed.slice(14)]));
+    expect(result.captures.map(capture => capture.signal.sourceRecordId)).toEqual(["first"]);
+    expect(result.whole).toBe(false);
+  });
   it("steps over a bill whose sender Gmail didn't confirm, because anyone can write a From line", async () => {
     const result = await findStartMail(input, mailbox([
       { ...bill("forged", "2020-06-14T10:00:00Z"), results: "mx.google.com; spf=pass smtp.mailfrom=me@evil.example; dmarc=fail (p=REJECT) header.from=stripe.com" },

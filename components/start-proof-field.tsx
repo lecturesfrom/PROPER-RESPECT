@@ -37,7 +37,7 @@ export function useStartProof(propId: Id<"props">): StartProofSource | undefined
 }
 
 export function searchNotice(productName: string, mailbox: string, result: StartSearch): string {
-  const older = result.whole ? "" : " It couldn't check every message, so an older one may exist.";
+  const older = result.whole ? "" : " It couldn't check every message, so another one may exist.";
   if (!result.found && result.removed) return `You removed the email that showed it, so it stays removed.${older}`;
   return result.found ? `Found in ${mailbox}.${older}` : `No bill or sign up email for ${productName} in ${mailbox}.${older}`;
 }
