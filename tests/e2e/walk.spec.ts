@@ -131,4 +131,23 @@ test("first card on a phone", async ({ browser }) => {
   log.push({ errors: visit.errors });
   await visit.close();
 });
+
+for (const [label, width] of [["phone", 390], ["desktop", 1280]] as const) for (const theme of ["light", "dark"] as const) test(`whose use ${label} ${theme}`, async ({ browser }) => {
+  const at = { capturedAt: "2026-12-20T09:00:00.000Z", freshness: "FRESH", period: { start: "2026-12-01", end: "2026-12-19" } };
+  const base = (slug: string, name: string, domain: string, headline: string) => ({ product: { slug, name, domain, description: "Made up." }, status: "ACTIVE", level: "DAILY", headline, note: "", primaryLink: { type: "CANONICAL", url: `https://${domain}`, label: `Open ${name}` } });
+  const cards = [
+    { ...base("github", "GitHub", "github.com", "Where the receipts live."), activity: { ...at, kind: "contributionCalendar", attributionScope: "PERSONAL", provenanceLabel: "GitHub account", total: 57, days: Array.from({ length: 19 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, "0")}`, count: 3, level: 2 })) } },
+    { ...base("devin", "Devin", "devin.ai", "Takes the tickets nobody wants."), activity: { ...at, kind: "headlineMetrics", attributionScope: "ORGANIZATION", provenanceLabel: "Devin organization metrics", primary: { label: "Sessions", value: 412 }, supporting: [{ label: "PRs merged", value: 88 }] } },
+    { ...base("clay", "Clay", "clay.com", "Every list starts here."), measurements: [{ metric: "enriched", value: "38400", unit: "rows", period: { kind: "date", start: "2026-12-01", end: "2026-12-19", timezone: "UTC" }, scope: "WORKSPACE", coverage: "COMPLETE", temporality: "CUMULATIVE", aggregation: "NON_ADDITIVE", capturedAt: at.capturedAt, status: "measured", identityBasis: "OWNER_SUPPLIED", activityActor: "UNKNOWN", sample: "owner-supplied", derivation: "SOURCE_REPORTED" }] },
+  ];
+  const js = (await build({ stdin: { contents: `import { createElement } from "react"; import { createRoot } from "react-dom/client"; import { ProductCard } from "./components/product-card";
+    createRoot(document.getElementById("root")).render(createElement("div", { className: "card-grid" }, ${JSON.stringify(cards)}.map((card, index) => createElement(ProductCard, { key: index, card, index }))));`, resolveDir: process.cwd() },
+    bundle: true, write: false, platform: "browser", format: "iife", jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' } })).outputFiles[0].text;
+  const page = await (await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, deviceScaleFactor: 2 })).newPage();
+  await page.setContent('<main id="root" style="padding:20px"></main>');
+  await page.addStyleTag({ content: readFileSync("app/globals.css", "utf8") });
+  await page.addScriptTag({ content: js });
+  await shot(page, `whose-${label}-${theme}`);
+  await page.context().close();
+});
 test.afterEach(({}, info) => { writeFileSync(`${OUT}/notes-${info.workerIndex}.json`, JSON.stringify(notes, null, 1)); });
