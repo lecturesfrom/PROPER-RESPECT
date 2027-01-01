@@ -1,8 +1,9 @@
+import { load } from "cheerio";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MeasurementLines, PublicMeasurements } from "@/components/measurement-values";
-import { parseMeasurementImport, projectMeasurement, reviewMeasurementImports } from "@/src/domain/measurements";
+import { parseMeasurementImport, projectMeasurement, reviewMeasurementImports, type PublicMeasurement } from "@/src/domain/measurements";
 
 function projected(value: string | null) {
   const parsed = parseMeasurementImport(JSON.stringify({
@@ -50,9 +51,19 @@ describe("exact public measurement rendering", () => {
     // A number's group separators are set in their own span inside it, part of the same number.
     const text = html.replace(/<span class="figure-separator">([,.])<\/span>/g, "$1").replace(/<[^>]+>/g, "|").split("|").filter(Boolean);
     expect(text).toEqual([
-      "2,140,000", "input tokens", "Sample", "86", "input tokens",
+      "2,140,000", "input tokens", "Sample", "86", "input tokens", "Shared workspace",
       "9 Sep 2001 · Rows marked Sample are invented, not account activity; the rest are owner-reported, not verified · includes a baseline, which is not new activity · how each was measured is in Details",
     ]);
+  });
+  it("on a card's front, tags each number that counts a shared workspace, and never says all of it is counted", () => {
+    const device = { ...projected("12"), scope: "DEVICE" as const };
+    const front = (measurements: PublicMeasurement[]) => {
+      const $ = load(renderToStaticMarkup(createElement(PublicMeasurements, { measurements, compact: true })));
+      return { rows: $("li").toArray().map(row => $(row).find("em").text()), together: $(".card-activity-scope").text() };
+    };
+    expect(front([projected("400"), device])).toEqual({ rows: ["Shared workspace", ""], together: "" });
+    expect(front([{ ...projected("400"), coverage: "PARTIAL" }])).toEqual({ rows: [""], together: "Shared workspace, not just me" });
+    expect(front([device])).toEqual({ rows: [""], together: "" });
   });
   it("on a card's front, decides the sample notice on the numbers it shows", () => {
     const sample = { ...projected("5"), sample: "synthetic" as const };
@@ -70,7 +81,7 @@ describe("exact public measurement rendering", () => {
     expect(front([projected("7"), projected("7"), projected("7"), sample]).at(-1)).toBe("9 Sep 2001 · Owner-reported, not verified · 1 more and how each was measured are in Details");
     // Different periods stay under their own numbers.
     const later = { ...projected("8"), period: { kind: "date" as const, start: "2026-01-01", end: "2026-08-31", timezone: "UTC" } };
-    expect(front([projected("7"), later])).toEqual(["7", "input tokens", "9 Sep 2001", "8", "input tokens", "Jan–Aug 2026", "Owner-reported, not verified · how each was measured is in Details"]);
+    expect(front([projected("7"), later])).toEqual(["7", "input tokens", "9 Sep 2001", "8", "input tokens", "Jan–Aug 2026", "Shared workspace, not just me", "Owner-reported, not verified · how each was measured is in Details"]);
   });
 
   it("names the unit unless the metric already says it as a whole word, and says baseline on the back's plain line too", () => {

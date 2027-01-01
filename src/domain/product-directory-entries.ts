@@ -25,6 +25,11 @@ export type DirectoryEntry = Readonly<{
    * join the Gmail sender query. Without it, an entry is pickable and searchable only.
    */
   evidence?: Readonly<{ domains: readonly string[]; canonicalUrl?: string }>;
+  /**
+   * The product's home page moved to another host. `domain` stays the one its saved rows, cards and icon are keyed by,
+   * `website` is the new home, and both addresses are this product's.
+   */
+  moved?: true;
 }>;
 
 export const DIRECTORY_ENTRIES: readonly DirectoryEntry[] = [
@@ -70,10 +75,11 @@ export const DIRECTORY_ENTRIES: readonly DirectoryEntry[] = [
     evidence: { domains: ["wisprflow.ai", "flowvoice.ai"] },
   },
   {
-    slug: "notebooklm", name: "NotebookLM", domain: "notebooklm.google.com", website: "https://notebooklm.google.com",
+    // Renamed by Google on July 16, 2026 (src/domain/renamed-products.ts). https://notebook.google/ opens the app at this website.
+    slug: "notebooklm", name: "Gemini Notebook", domain: "notebooklm.google.com", website: "https://notebook.google.com", moved: true,
     description: "Research and synthesis over supplied sources.",
-    aliases: ["notebooklm", "notebook lm", "google notebooklm"], category: "AI",
-    evidence: { domains: ["notebooklm.google.com", "notebooklm.google"] },
+    aliases: ["gemini notebook", "google gemini notebook", "notebooklm", "notebook lm", "google notebooklm"], category: "AI",
+    evidence: { domains: ["notebooklm.google.com", "notebooklm.google", "notebook.google.com", "notebook.google"], canonicalUrl: "https://notebook.google.com" },
   },
   {
     slug: "notion", name: "Notion", domain: "notion.so", website: "https://notion.so",

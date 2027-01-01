@@ -64,10 +64,12 @@ function matchRank(keys: readonly string[], query: string): number | null {
   return rank < 0 ? null : rank;
 }
 
-function rootDomain(entry: DirectoryEntry): string | null {
+function rootDomains(entry: DirectoryEntry): string[] {
   const url = parseLooseHttpUrl(entry.website);
-  if (!url || url.pathname !== "/" || url.search || url.hash) return null;
-  return extractDomain(entry.website) === entry.domain ? entry.domain : null;
+  if (!url || url.pathname !== "/" || url.search || url.hash) return [];
+  const host = extractDomain(entry.website);
+  if (entry.moved && host) return [...new Set([entry.domain, host])];
+  return host === entry.domain ? [entry.domain] : [];
 }
 
 function checkEntry(entry: DirectoryEntry): void {
@@ -88,7 +90,7 @@ function checkEntry(entry: DirectoryEntry): void {
   const url = parseLooseHttpUrl(entry.website);
   if (!url || url.port) throw new Error(`Directory entry "${slug}" website must not name a port.`);
   const host = extractDomain(entry.website);
-  if (host !== entry.domain && !host?.endsWith(`.${entry.domain}`)) {
+  if (!entry.moved && host !== entry.domain && !host?.endsWith(`.${entry.domain}`)) {
     throw new Error(`Directory entry "${slug}" website is not on ${entry.domain}.`);
   }
 }
@@ -109,10 +111,11 @@ export function parseDirectory(entries: readonly DirectoryEntry[]): Directory {
     if (sameName) throw new Error(`Directory entries "${sameName}" and "${entry.slug}" share the name "${entry.name}".`);
     byName.set(name, entry.slug);
 
-    const root = rootDomain(entry);
-    const owner = root ? rootOwners.get(root) : undefined;
-    if (owner) throw new Error(`Directory entries "${owner.slug}" and "${entry.slug}" both claim the root of ${root}.`);
-    if (root) rootOwners.set(root, entry);
+    for (const root of rootDomains(entry)) {
+      const owner = rootOwners.get(root);
+      if (owner) throw new Error(`Directory entries "${owner.slug}" and "${entry.slug}" both claim the root of ${root}.`);
+      rootOwners.set(root, entry);
+    }
 
     if (entry.evidence) {
       for (const alias of new Set(entry.aliases.map(normalizeVendorName))) {

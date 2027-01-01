@@ -144,6 +144,7 @@ function render() {
       article.append(heading, el("p", card.product.description, "description"), el("h3", card.headline));
       if (card.note !== card.headline) article.append(el("p", card.note));
       article.append(el("p", card.startedAt ? "Started " + card.startedAt : card.startDateNote ?? "Start date not supplied", "subtle"));
+      if (card.startProof?.length) article.append(el("p", card.startProof.join(". "), "subtle"));
       if (card.activity) { const section = el("section"); section.append(el("h3", "Activity & evidence"), values(card.activity)); article.append(section); }
       else if (!card.measurements?.length) article.append(el("p", "No activity evidence supplied."));
       if (card.measurements?.length) {

@@ -2,10 +2,11 @@ import { internal } from "./_generated/api";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireUser } from "./authHelpers";
+import { consumeWriteLimit, requireUser } from "./authHelpers";
 import { mailboxCredentialValidator, mailboxProviderValidator, mailboxScanModeValidator, mailboxFailureValidator, mailboxRevocationOutcomeValidator } from "./mailboxTables";
 import { mailboxSearchWindow, MAILBOX_DAILY_INTERVAL_MS, type MailboxScanMode } from "../src/server/mailbox-search";
 import { userError } from "../src/domain/user-error";
+import { withCurrentName } from "../src/domain/renamed-products";
 
 export const MAILBOX_LEASE_MS = 2 * 60 * 1000;
 export function mailboxSourceType(provider: Doc<"mailboxAccounts">["provider"]) {
@@ -335,6 +336,23 @@ export const startScan = mutation({
     if (!account || account.ownerId !== owner._id) throw userError("Mailbox unavailable.");
     requireMailboxGeneration(account, args.expectedGeneration);
     return await startLease(ctx, account, args.mode);
+  },
+});
+
+/** Starts the owner's search for when they began one tool. The job owns that one search, apart from any page cursor. */
+export const startFindingStart = internalMutation({
+  args: { accountId: v.id("mailboxAccounts"), expectedGeneration: v.number(), propId: v.id("props") },
+  handler: async (ctx, args) => {
+    const owner = await requireUser(ctx);
+    const [account, prop] = await Promise.all([ctx.db.get(args.accountId), ctx.db.get(args.propId)]);
+    if (!account || account.ownerId !== owner._id || account.provider !== "GOOGLE") throw userError("Mailbox unavailable.");
+    if (!prop || prop.userId !== owner._id) throw userError("Relationship unavailable.");
+    const product = await ctx.db.get(prop.productId);
+    if (!product) throw userError("Product unavailable.");
+    requireMailboxGeneration(account, args.expectedGeneration);
+    await consumeWriteLimit(ctx, owner._id, "findStart");
+    // The search has its own pages, so the account's own cursor is no part of it.
+    return { scan: { ...await startLease(ctx, account), cursor: null }, product: { slug: product.slug, name: withCurrentName(product).name, domain: product.domain } };
   },
 });
 

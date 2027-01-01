@@ -38,6 +38,7 @@ export const visiblePublicProfileSchema = z.strictObject({
     headline: z.string(), uses: z.array(z.string()).optional(),
     credit: z.strictObject({ text: z.string(), platform: z.string(), handle: z.string(), url: z.string().optional() }).optional(),
     note: z.string(), startedAt: z.string().optional(), startDateNote: z.string().optional(),
+    startProof: z.array(z.string()).optional(),
     activity: activity.optional(),
     measurements: z.array(publicMeasurementSchema).max(MEASUREMENT_LIMITS.publicRows).optional(),
     cost: z.strictObject({ displayAmount: z.string(), basis: z.enum(["RECEIPT", "ESTIMATE", "OWNER_REPORTED"]), cadence: z.enum(["MONTHLY", "ANNUAL", "ONE_TIME", "UNKNOWN"]), asOf: z.string(), period: period.optional() }).optional(),

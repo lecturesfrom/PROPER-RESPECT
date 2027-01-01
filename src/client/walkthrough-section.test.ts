@@ -18,6 +18,8 @@ const START = "Go through your tools one at a time";
 // A tool screen reads its sources and saves through Convex; these tests only render it.
 vi.mock("convex/react", () => ({
   useMutation: () => async () => undefined,
+  useAction: () => async () => undefined,
+  useQuery: () => undefined,
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: () => undefined }),
 }));
 

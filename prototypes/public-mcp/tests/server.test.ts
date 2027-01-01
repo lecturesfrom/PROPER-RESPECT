@@ -124,6 +124,7 @@ test("every optional field the visitor projection emits reaches agents through t
     ...base, profileLinks: [{ label: "Website", url: "https://example.com/" }], preferredLinkUrl: "https://example.com/",
     cards: activities.map((activity, index) => ({
       ...card, activity, level: "DAILY", startedAt: index === 0 ? undefined : card.startedAt,
+      startProof: { signedUp: { month: "2023-03", from: "EMAIL" }, firstBill: "2023-06" },
       cost: { amount: 12.34, currency: "USD", cadence: "MONTHLY", basis: "ESTIMATE", asOf: "2026-09-05", period },
       primaryLink: { type: "AFFILIATE", url: "https://example.com/buy", label: "Buy" },
       usageLink: { url: "https://www.loom.com/share/e5b8c04bca094dd8a5507925ab887002", label: "DEMO" },
@@ -138,7 +139,7 @@ test("every optional field the visitor projection emits reaches agents through t
     if (Array.isArray(value)) return value.forEach(item => collect(item, `${path}[]`));
     if (value && typeof value === "object") for (const [key, child] of Object.entries(value)) { emitted.add(`${path}.${key}`); collect(child, `${path}.${key}`); }
   })(result.profile, "profile");
-  const optional = ["nameLink", "cards[].level", "cards[].uses", "cards[].startedAt", "cards[].startDateNote", "cards[].measurements", "cards[].cost.period",
+  const optional = ["nameLink", "cards[].level", "cards[].uses", "cards[].startedAt", "cards[].startDateNote", "cards[].startProof", "cards[].measurements", "cards[].cost.period",
     "cards[].primaryLink.disclosure", "cards[].usageLink", "cards[].credit", "cards[].credit.url", "cards[].activity.period", "cards[].activity.note", "cards[].activity.reportedTotal",
     "cards[].activity.memberSinceYear", "cards[].activity.coverageNote", "cards[].activity.suppliedRange", "cards[].activity.emptyNote",
     "cards[].activity.label", "cards[].activity.unit", "cards[].activity.days", "cards[].activity.primary.unit"];

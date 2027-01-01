@@ -495,7 +495,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
       {handleState === "published" && publicOrigin && <PageLive url={publicProfileUrl} compact />}
       <SetupSteps progress={progress} />
       {message && <div className="collection-message"><p className="message" role="status">{message}</p><button type="button" className="secondary-action" onClick={() => setMessage("")}>Close</button></div>}
-      <StackPicker mode={{ kind: "signed-in", held: heldSlugs }} />
+      <StackPicker mode={{ kind: "signed-in", held: heldSlugs, needsAddress: handleState !== "published" && publicIdentityClaimed === false }} />
       {state.privateInventoryAvailable && <Walkthrough {...whole} linesRequest={linesRequest} onPreview={() => setSharePreviewRequest(count => count + 1)} />}
       {state.privateInventoryAvailable ? <OwnerCollection brandEnrichmentAvailable={Boolean(state.brandEnrichmentAvailable)} /> : <p role="status">Your collection is temporarily unavailable. Existing evidence remains unchanged.</p>}
       {state.brandEnrichmentAvailable && <CollectionBrandPreparation key={state.user._id} propIds={[...new Map(state.cards.filter(card => card.product).map(card => [card.prop.productId, card.prop._id])).values()]} />}
@@ -564,6 +564,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
                       credit: listedCredit(card.prop.credit),
                       note: card.prop.note,
                       startedAt: card.prop.startedAt,
+                      startProof: card.startProof,
                       activity: card.prop.activity,
                       cost: card.prop.cost,
                       primaryLink: privateDestination,
@@ -863,7 +864,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
               Product
               <select name="vendor" required defaultValue="Wispr Flow">
                 <option>Wispr Flow</option>
-                <option>NotebookLM</option>
+                <option>Gemini Notebook</option>
                 <option value="Devin">Devin (cloud)</option>
                 <option>Devin Desktop</option>
                 <option>Windsurf</option>

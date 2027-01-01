@@ -279,11 +279,12 @@ export function addedMessage(added: TrayAdded) {
 /**
  * Where "Next" leads after a save. A tool saved with no line is waiting in the walkthrough. When every tool came with its
  * line, or the save added nothing, the walkthrough may have nothing to ask and no section on the page, so the next step is sharing.
- * So it is once enough of them have a line to make a page: the rest can wait until there is one.
+ * So it is once enough of them have a line to make a page: the rest can wait until there is one. A page with no address
+ * can't be shared yet, so someone without one is sent to pick it instead of to a share step that would send them back.
  */
-export function savedNextStep(summary: SavedSummary): { href: string; label: string } {
+export function savedNextStep(summary: SavedSummary, needsAddress = false): { href: string; label: string } {
   const added = summary.created + summary.confirmed;
   return added > 0 && summary.withoutLine !== 0 && !(summary.withoutLine !== undefined && added - summary.withoutLine >= LINES_TO_SHARE)
     ? { href: "#walkthrough", label: "Next: go through your tools one at a time" }
-    : { href: "#share-all", label: "Next: share your page" };
+    : needsAddress ? { href: "#collection-profile", label: "Next: pick your page address" } : { href: "#share-all", label: "Next: share your page" };
 }

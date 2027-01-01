@@ -8,6 +8,7 @@ import { buildAuthorizationUrl, createMailboxOAuthConfig, createOAuthState, crea
 import { exchangeMailboxAuthorization, refreshMailboxAuthorization, revokeMailboxGrant, MailboxProviderError } from "../src/server/mailbox-provider-http";
 import { decryptMailboxCredential, encryptMailboxCredential, type MailboxKeyring } from "../src/server/mailbox-credentials";
 import { readGmailPage, MailboxCursorError } from "../src/server/mailbox-gmail";
+import { findStartMail } from "../src/server/mailbox-start";
 import { mailboxScanModeValidator } from "./mailboxTables";
 import { MAILBOX_TESTERS_ONLY, mailboxTesterAllowed } from "../src/domain/mailbox-testers";
 import { revocationWindowOpen } from "../src/domain/mailbox-revocation";
@@ -138,7 +139,9 @@ type ReadResult = {
   ambiguousProducts?: Array<{ productSlug: string; reason: "MULTIPLE_OWNER_RELATIONSHIPS" }>;
 };
 
-async function readLeasedPage(ctx: ActionCtx, args: { accountId: Id<"mailboxAccounts">; expectedGeneration: number }, scan: Scan): Promise<ReadResult> {
+/** Runs one read with this lease's credential, refreshed when it is due, and records a sanitized failure if it can't. */
+async function leasedRead<Page, Result>(ctx: ActionCtx, args: { accountId: Id<"mailboxAccounts">; expectedGeneration: number }, scan: Scan,
+  readWith: (access: { accessToken: string; providerAccountId: string }) => Promise<Page>, persist: (page: Page) => Promise<Result>): Promise<Result> {
   const lease = { ...args, jobId: scan.jobId };
   const phase: { value: "READ" | "REFRESH" } = { value: "READ" };
   try {
@@ -177,8 +180,7 @@ async function readLeasedPage(ctx: ActionCtx, args: { accountId: Id<"mailboxAcco
       phase.value = "READ";
     }
     if (credential.expiresAt <= Date.now() + 60_000) await refresh();
-    const readPage = () => readGmailPage({ accessToken: credential.accessToken, providerAccountId: stored.account.providerAccountId,
-      cursor: scan.cursor, ...(scan.query ? { query: scan.query, retainUnknown: true } : {}) });
+    const readPage = () => readWith({ accessToken: credential.accessToken, providerAccountId: stored.account.providerAccountId });
     let page;
     try { page = await readPage(); }
     catch (error) {
@@ -186,17 +188,7 @@ async function readLeasedPage(ctx: ActionCtx, args: { accountId: Id<"mailboxAcco
       await refresh();
       page = await readPage();
     }
-    const result = await ctx.runMutation(internal.mailboxDiscovery.persistBatch, {
-      ...lease, expectedCursor: scan.cursor, nextCursor: page.nextCursor,
-      batchId: "page-1", complete: true, signals: page.signals,
-      ...(scan.queryKey ? { queryKey: scan.queryKey, readCount: page.readCount, unknown: page.unknown,
-        observedEarliest: page.observedEarliest, observedLatest: page.observedLatest } : {}),
-    });
-    // One action owns one bounded page/job. Further pages use the persisted
-    // query-specific cursor and never borrow historical/incremental tokens.
-    return { readCount: page.readCount, proposals: result.proposals, hasMore: !page.complete,
-      ...(result.ambiguousProducts?.length ? { ambiguousProducts: result.ambiguousProducts } : {}),
-      ...(scan.queryKey ? { unmatchedCount: page.unknown?.length ?? 0 } : {}) };
+    return await persist(page);
   } catch (error) {
     const status = error instanceof MailboxProviderError ? error.status : undefined;
     const failure = status === 401 || (phase.value === "REFRESH" && status === 400) ? "REAUTHORIZE" :
@@ -207,6 +199,38 @@ async function readLeasedPage(ctx: ActionCtx, args: { accountId: Id<"mailboxAcco
         "Gmail read failed. Retained evidence is safe; retry or check the connection.");
   }
 }
+
+function readLeasedPage(ctx: ActionCtx, args: { accountId: Id<"mailboxAccounts">; expectedGeneration: number }, scan: Scan): Promise<ReadResult> {
+  return leasedRead(ctx, args, scan, access => readGmailPage({ ...access,
+    cursor: scan.cursor, ...(scan.query ? { query: scan.query, retainUnknown: true } : {}) }), async page => {
+    const result = await ctx.runMutation(internal.mailboxDiscovery.persistBatch, {
+      ...args, jobId: scan.jobId, expectedCursor: scan.cursor, nextCursor: page.nextCursor,
+      batchId: "page-1", complete: true, signals: page.signals,
+      ...(scan.queryKey ? { queryKey: scan.queryKey, readCount: page.readCount, unknown: page.unknown,
+        observedEarliest: page.observedEarliest, observedLatest: page.observedLatest } : {}),
+    });
+    // One action owns one bounded page/job. Further pages use the persisted
+    // query-specific cursor and never borrow historical/incremental tokens.
+    return { readCount: page.readCount, proposals: result.proposals, hasMore: !page.complete,
+      ...(result.ambiguousProducts?.length ? { ambiguousProducts: result.ambiguousProducts } : {}),
+      ...(scan.queryKey ? { unmatchedCount: page.unknown?.length ?? 0 } : {}) };
+  });
+}
+
+/** Looks for one tool's first bill and sign up email in the owner's own connected mailbox, when they press for it. */
+export const findStart = action({
+  args: { accountId: v.id("mailboxAccounts"), expectedGeneration: v.number(), propId: v.id("props") },
+  handler: async (ctx, args): Promise<{ found: number; removed: number; whole: boolean }> => {
+    // The mutation authenticates the caller and checks that the mailbox and the tool are both theirs before any read.
+    const { scan, product } = await ctx.runMutation(internal.mailboxes.startFindingStart, args);
+    const account = { accountId: args.accountId, expectedGeneration: args.expectedGeneration };
+    return leasedRead(ctx, account, scan, access => findStartMail({ ...access, product }), async result => {
+      const { kept, removed } = await ctx.runMutation(internal.mailboxDiscovery.persistStart, { ...account, jobId: scan.jobId, propId: args.propId,
+        captures: result.captures.map(({ signal, unknown }) => ({ signal, ...(unknown ? { unknown } : {}) })) });
+      return { found: kept, removed, whole: result.whole };
+    });
+  },
+});
 
 export const read = action({
   args: { accountId: v.id("mailboxAccounts"), expectedGeneration: v.number(), mode: v.optional(mailboxScanModeValidator) },

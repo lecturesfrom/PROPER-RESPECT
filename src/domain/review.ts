@@ -2,6 +2,7 @@ import type { ActivityModule, CuratedProp } from "./public-profile";
 import type { Cost, CostVisibility } from "./cost";
 import { canonicalJson } from "./canonical-json";
 import { DEFAULT_USAGE_LINK_LABEL, usageLinkUrlSchema, type UsageLink, type UsageLinkLabel } from "./usage-links";
+import { homeAddress } from "./renamed-products";
 import { userError } from "./user-error";
 
 export type ReviewCard = {
@@ -100,7 +101,7 @@ export type CardLink = Pick<CuratedProp["links"][number], "type" | "url" | "labe
 export function defaultPrimaryLink(saved: CardLink | undefined, domain: string):
   { source: "SAVED" | "DOMAIN"; link: CardLink } | null {
   if (saved) return { source: "SAVED", link: { type: saved.type, url: saved.url, label: saved.label } };
-  return domain ? { source: "DOMAIN", link: { type: "CANONICAL", url: `https://${domain}`, label: "Open product" } } : null;
+  return domain ? { source: "DOMAIN", link: { type: "CANONICAL", url: homeAddress(domain), label: "Open product" } } : null;
 }
 
 // Opening review must not promote a proposed relationship or change the owner's link.
