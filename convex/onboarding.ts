@@ -1,3 +1,4 @@
+import { currentNotebookProduct, withNotebookIdentity } from "../src/domain/notebook-identity";
 import { reviewedMeasurementsForPublication } from "./retainedEvidence";
 import { sameGithubRefreshBinding, validGithubRefreshBinding, type GithubRefreshBinding } from "./githubRefreshIdentity";
 import { relationshipLinks } from "./relationshipLinks";
@@ -503,6 +504,7 @@ export const retainUpload = mutation({
           });
           product = (await ctx.db.get(productId))!;
         }
+        product = currentNotebookProduct(product);
         const existingProps = await ctx.db
           .query("props")
           .withIndex("by_user", (q) => q.eq("userId", user._id))
@@ -900,7 +902,7 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
     const brand = await retainedProductBrand(ctx, product);
     return brand ? { ...card, product: { ...card.product, brand } } : card;
   }));
-  const displayProfile = publicProfileSchema.parse({ ...profile, cards: displayCards });
+  const displayProfile = publicProfileSchema.parse({ ...profile, cards: displayCards.map(withNotebookIdentity) });
   const revision = published?.revision ?? 0;
   // The flag is part of what the owner approved, so a remove-all or share-all preview can't approve another publish.
   const previewHash = await sha256(canonicalJson({ profile: displayProfile, revision, selections, refreshAccounts, userId: user._id, measurementApprovals: [...measurementProjection].map(([propId, projection]) => [propId, projection?.approvalDigest]),

@@ -1,3 +1,4 @@
+import { currentNotebookProduct } from "../src/domain/notebook-identity";
 import { v, type ObjectType } from "convex/values";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -95,6 +96,7 @@ export async function intakeRelationship(ctx: MutationCtx, user: Doc<"users">, i
 }): Promise<{ propId: Id<"props">; product: Doc<"products">; outcome: IntakeOutcome }> {
   const { resolved: { identity, primaryUrl, evidence }, edit, note, confirmDraft, operationId, requestJson, now } = input;
   let product = await ctx.db.query("products").withIndex("by_slug", q => q.eq("slug", identity.slug)).unique();
+  if (product) product = currentNotebookProduct(product);
   if (product && (product.domain !== identity.domain || product.name.toLowerCase() !== identity.name.toLowerCase())) {
     throw userError("The stored product identity conflicts with this product. It needs review before adding.");
   }

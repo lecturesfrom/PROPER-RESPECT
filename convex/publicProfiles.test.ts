@@ -97,9 +97,12 @@ test("public reads omit unsupported embedded parent brands without rewriting pub
     for (const [index, card] of cards.entries()) {
       const product = { ...card.product };
       delete product.brand;
+      if (product.slug === "notebooklm") Object.assign(product, { name: "Gemini Notebook", domain: "notebook.google.com" });
       expect(displayed?.cards[index]).toEqual({ ...card, product });
     }
-    expect(displayed?.cards.slice(cards.length)).toEqual([ordinary, unknown, knownUnbranded]);
+    expect(displayed?.cards.slice(cards.length)).toEqual([ordinary, unknown, {
+      ...knownUnbranded, product: { ...knownUnbranded.product, name: "Gemini Notebook", domain: "notebook.google.com" },
+    }]);
   }
   expect(await t.run(ctx => ctx.db.get(id))).toEqual(before);
   expect(await t.run(ctx => ctx.db.query("productBrandSnapshots").collect())).toEqual([]);
@@ -657,4 +660,27 @@ test("the rebuild fills search from published pages alone, honours takedowns and
 
   await rebuildAll(t);
   expect(await everything()).toEqual(built);
+});
+
+test("public readers refresh only the legacy NotebookLM default, not owner links or stored cards", async () => {
+  const t = convexTest(schema, modules);
+  const card = {
+    product: { slug: "notebooklm", domain: "notebooklm.google.com", name: "NotebookLM", description: "Research" },
+    status: "TESTING", headline: "My workflow", note: "My NotebookLM notes",
+    primaryLink: { type: "CANONICAL", url: "https://notebooklm.google.com", label: "Check out NotebookLM" },
+  } as const;
+  const custom = { ...card, primaryLink: { ...card.primaryLink, url: "https://example.org/", label: "My work" } };
+  const manual = { ...card, product: { ...card.product, slug: "manual-notebooklm" } };
+  const profile = { handle: "owner", displayName: "Owner", bio: "", cards: [card, custom, manual] };
+  const id = await t.run(ctx => ctx.db.insert("publishedProfiles", {
+    handle: "owner", revision: 1, publishedAt: "2026-09-18T00:00:00.000Z", profile,
+  }));
+  const product = { ...card.product, name: "Gemini Notebook", domain: "notebook.google.com" };
+  for (const endpoint of [api.publicProfiles.getByHandle, api.publicProfiles.getByHandleV2]) {
+    expect((await t.query(endpoint, { handle: "owner" }))?.cards).toEqual([
+      { ...card, product, primaryLink: { type: "CANONICAL", url: "https://notebook.google.com/", label: "Check out Gemini Notebook" } },
+      { ...custom, product }, manual,
+    ]);
+  }
+  expect((await t.run(ctx => ctx.db.get(id)))?.profile).toEqual(profile);
 });

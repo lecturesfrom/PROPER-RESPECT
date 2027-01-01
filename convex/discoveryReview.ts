@@ -1,3 +1,4 @@
+import { currentNotebookProduct } from "../src/domain/notebook-identity";
 import { paginationOptsValidator, type PaginationOptions } from "convex/server";
 import { v } from "convex/values";
 import { query, mutation, type QueryCtx, type MutationCtx } from "./_generated/server";
@@ -21,13 +22,18 @@ function inProgress(draft: Doc<"draftImports">) {
   return Boolean(draft.evidenceResolution && draft.evidenceResolution.nextOffset < draft.evidenceResolution.rawEvidenceIds.length);
 }
 
+function matchesDraftDomain(product: Doc<"products">, draft: Doc<"draftImports">) {
+  const domain = draft.suggestedDomain.trim().toLowerCase();
+  return product.domain.trim().toLowerCase() === domain || currentNotebookProduct(product).domain === domain;
+}
+
 async function ownedDraft(ctx: Context, draftId: Id<"draftImports">) {
   const user = await requireUser(ctx);
   const draft = await ctx.db.get(draftId);
   if (!draft || draft.userId !== user._id || ["REJECTED", "SUPERSEDED"].includes(draft.status)) throw userError("Discovery unavailable.");
   if (!draft.evidenceResolution && (draft.status !== "PENDING" || draft.resultPropId)) throw userError("Discovery unavailable.");
   const product = await ctx.db.query("products").withIndex("by_slug", q => q.eq("slug", draft.suggestedProductSlug)).unique();
-  if (!product || product.domain.trim().toLowerCase() !== draft.suggestedDomain.trim().toLowerCase()) throw new Error("Discovery product identity changed.");
+  if (!product || !matchesDraftDomain(product, draft)) throw new Error("Discovery product identity changed.");
   const resolution = draft.evidenceResolution;
   if (resolution && (draft.resultPropId !== resolution.targetPropId || !Number.isSafeInteger(resolution.nextOffset) || resolution.nextOffset < 0 || resolution.nextOffset > resolution.rawEvidenceIds.length)) throw userError("Discovery resolution unavailable.");
   return { user, draft, product };
@@ -86,7 +92,7 @@ export const list = query({
       if (["REJECTED", "SUPERSEDED"].includes(draft.status)) continue;
       if (!inProgress(draft) && !(draft.status === "PENDING" && !draft.resultPropId)) continue;
       const product = await ctx.db.query("products").withIndex("by_slug", q => q.eq("slug", draft.suggestedProductSlug)).unique();
-      const identityIssue = !product || product.domain.trim().toLowerCase() !== draft.suggestedDomain.trim().toLowerCase()
+      const identityIssue = !product || !matchesDraftDomain(product, draft)
         ? "The canonical product identity is unavailable or changed. Resolve the product identity before attaching originals." : undefined;
       page.push({ id: draft._id, name: draft.suggestedProductName, slug: draft.suggestedProductSlug, domain: draft.suggestedDomain, evidenceCount: new Set(draft.rawEvidenceIds).size, progress: progress(draft), identityIssue });
     }

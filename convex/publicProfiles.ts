@@ -8,6 +8,7 @@ import { projectPublicProfileV1, withHttpArtifacts } from "../src/domain/public-
 import { handleSchema, RESERVED_HANDLES } from "../src/domain/handle";
 import { ALONGSIDE_PEOPLE_READ, ALONGSIDE_TOOLS_READ, toolsAlongside, bySortName, COMMON_PEOPLE_READ, COMMON_TOOLS_READ, commonPages, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, NAMED_TOOL_PREFIX, SEARCH_RESULTS_MAX, searchListing, searchProblem, searchWords, TOOL_CURSOR_MAX, TOOL_PEOPLE_PAGE, PERSON_TOOLS_READ, personTools } from "../src/domain/search-listing";
 import { chosenDisplayName } from "../src/domain/display-name";
+import { withNotebookIdentity } from "../src/domain/notebook-identity";
 import { isHttpUrl } from "../src/domain/http-url";
 import { isRelationshipLevel, type RelationshipLevel } from "../src/domain/relationship-level";
 import { listedUses, type ProductUses } from "../src/domain/product-uses";
@@ -65,7 +66,8 @@ export async function readPublishedProfile(ctx: QueryCtx, handle: string) {
     const stored: typeof rest & { level?: RelationshipLevel; uses?: ProductUses; credit?: PropsCredit } = {
       ...rest, ...(isRelationshipLevel(storedLevel) ? { level: storedLevel } : {}), ...(uses ? { uses } : {}), ...(credit ? { credit } : {}),
     };
-    const linked = stored.primaryLink && !isHttpUrl(stored.primaryLink.url) ? { ...stored, primaryLink: undefined } : stored;
+    const current = withNotebookIdentity(stored);
+    const linked = current.primaryLink && !isHttpUrl(current.primaryLink.url) ? { ...current, primaryLink: undefined } : current;
     const activity = withHttpArtifacts(linked.activity);
     const card = activity === linked.activity ? linked : { ...linked, activity };
     if (card.product.brand?.provider === "context.dev" && productBrandEligibility(card.product) === "PRODUCT_IDENTITY_REQUIRED") {

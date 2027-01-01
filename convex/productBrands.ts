@@ -64,10 +64,11 @@ export function productBrandEligibility(product: BrandProductIdentity) {
     const ownWebsite = canonicalBrandDomainSchema.safeParse(product.domain).success && !LISTED_HOSTS.has(product.domain);
     return ownWebsite ? null : "UNVERIFIED_DOMAIN" as const;
   }
+  // Neither the current nor the former Notebook address establishes product-specific branding.
+  if (identity.slug === "notebooklm" && (product.domain === identity.domain || product.domain === "notebooklm.google.com")) {
+    return "PRODUCT_IDENTITY_REQUIRED" as const;
+  }
   if (identity.domain !== product.domain) return "UNVERIFIED_DOMAIN" as const;
-  // Verified 2026-09-19: this subdomain's provider result carries Google branding.
-  // An exact domain match cannot establish NotebookLM's product-specific identity.
-  if (identity.slug === "notebooklm") return "PRODUCT_IDENTITY_REQUIRED" as const;
   // Root-domain retrieval cannot distinguish a product inside another product's site from its parent.
   if (directoryDomainOwner(identity.domain)?.slug !== identity.slug) return "PRODUCT_IDENTITY_REQUIRED" as const;
   return null;

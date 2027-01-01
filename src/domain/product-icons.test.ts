@@ -48,7 +48,7 @@ test("Devin Desktop PNG is the unchanged embedded payload of the retained offici
 
 test("existing catalog names and desktop download alias select the retained exact icons", () => {
   for (const [input, slug, domain] of [
-    [{ vendor: "NotebookLM", url: "https://notebooklm.google" }, "notebooklm", "notebooklm.google.com"],
+    [{ vendor: "NotebookLM", url: "https://notebooklm.google" }, "notebooklm", "notebook.google.com"],
     [{ vendor: "Devin Desktop", url: "https://devin.ai/download" }, "devin-desktop", "devin.ai"],
     [{ url: "https://devin.ai/download" }, "devin-desktop", "devin.ai"],
   ] as const) {

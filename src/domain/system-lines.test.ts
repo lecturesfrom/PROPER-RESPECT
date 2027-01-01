@@ -51,3 +51,8 @@ it("a visitor never sees a line the app wrote on an older published card", () =>
   ] });
   expect(visible.cards.map(card => [card.headline, card.note])).toEqual([["", ""], ["My own note.", "My own note."]]);
 });
+
+it("still hides generated NotebookLM lines after the rename without hiding owner text", () => {
+  expect(ownerLine("NotebookLM may be in your stack.", "Gemini Notebook")).toBe("");
+  expect(ownerLine("I research in NotebookLM.", "Gemini Notebook")).toBe("I research in NotebookLM.");
+});

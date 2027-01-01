@@ -117,11 +117,10 @@ export const seedKeegan = internalMutation({
 
     const notebooklmId = await upsertProduct(ctx, {
       seedKey: "notebooklm",
-      name: "NotebookLM",
+      name: "Gemini Notebook",
       slug: "notebooklm",
-      domain: "notebooklm.google.com",
+      domain: "notebook.google.com",
       description: "Grounded research and synthesis over my own sources.",
-      logoUrl: "https://notebooklm.google.com/favicon.ico",
     });
 
     const devinId = await upsertProduct(ctx, {
@@ -279,8 +278,8 @@ export const seedKeegan = internalMutation({
       seedKey: "keegan-notebooklm-primary",
       propId: notebooklmPropId,
       type: "CANONICAL",
-      url: "https://notebooklm.google.com",
-      label: "Check out NotebookLM",
+      url: "https://notebook.google.com/",
+      label: "Check out Gemini Notebook",
       isPrimary: true,
     });
 

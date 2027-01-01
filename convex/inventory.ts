@@ -1,3 +1,4 @@
+import { currentNotebookProduct } from "../src/domain/notebook-identity";
 import { relationshipLinks } from "./relationshipLinks";
 import { uploadAttributionStatus } from "../src/domain/evidence-upload";
 import { paginationOptsValidator, type PaginationOptions } from "convex/server";
@@ -179,8 +180,9 @@ export const list = query({
     const user = await requireUser(ctx);
     const result = await ctx.db.query("props").withIndex("by_user", q => q.eq("userId", user._id)).paginate(boundedPage(paginationOpts, 25));
     const page = await Promise.all(result.page.map(async prop => {
-      const product = await ctx.db.get(prop.productId);
-      if (!product) throw new Error("Product unavailable.");
+      const stored = await ctx.db.get(prop.productId);
+      if (!stored) throw new Error("Product unavailable.");
+      const product = currentNotebookProduct(stored);
       const brand = await retainedProductBrand(ctx, product);
       const links = await relationshipLinks(ctx, prop._id);
       const latestEvent = await ctx.db.query("relationshipEvents").withIndex("by_prop", q => q.eq("propId", prop._id)).order("desc").first();
@@ -195,7 +197,8 @@ export const list = query({
   },
 });
 
-function locatorRow(prop: Doc<"props">, product: Doc<"products">) {
+function locatorRow(prop: Doc<"props">, stored: Doc<"products">) {
+  const product = currentNotebookProduct(stored);
   return { propId: prop._id, productId: product._id, name: product.name, slug: product.slug, domain: product.domain,
     status: prop.status, level: prop.level, confirmed: isRelationshipConfirmed(prop), goTo: prop.goTo ?? false,
     headline: prop.headline };
@@ -222,8 +225,9 @@ export const detail = query({
     const id = ctx.db.normalizeId("props", propId);
     const prop = id ? await ctx.db.get(id) : null;
     if (!prop || prop.userId !== user._id) return null;
-    const product = await ctx.db.get(prop.productId);
-    if (!product) return null;
+    const stored = await ctx.db.get(prop.productId);
+    if (!stored) return null;
+    const product = currentNotebookProduct(stored);
     const brand = await retainedProductBrand(ctx, product);
     const links = await relationshipLinks(ctx, prop._id);
     return { prop, product: { ...product, brand }, links, associatedAccountEvidence: [], previousStatuses: [] };

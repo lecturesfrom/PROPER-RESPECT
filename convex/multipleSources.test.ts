@@ -226,3 +226,16 @@ test("existing relationships cannot absorb another owner's discovery or a distin
     expect(props.find(prop => prop.productId === copilot._id)!.userId).toBe(before!.userId);
   });
 });
+
+test("a legacy NotebookLM row does not roll back discovery of other products", async () => {
+  const t = await fixture();
+  const productId = await t.run(ctx => ctx.db.insert("products", {
+    slug: "notebooklm", name: "NotebookLM", domain: "notebooklm.google.com", description: "Research",
+  }));
+  await t.mutation(internal.discovery.ingestSignals, { ...input(), signals: [
+    signal, { ...signal, vendor: "NotebookLM", sourceRecordId: "message-2", payload: "Research", observations: [] },
+  ] });
+  const props = await t.run(ctx => ctx.db.query("props").collect());
+  expect(props).toHaveLength(2);
+  expect(props.map(prop => prop.productId)).toContain(productId);
+});
