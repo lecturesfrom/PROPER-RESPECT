@@ -55,21 +55,21 @@ function resolve(directory: DirectoryModule | null, load: DirectoryLoad, name: s
 export type StackPickerMode =
   | Readonly<{ kind: "signed-out" }>
   | Readonly<{ kind: "checking" }>
-  | Readonly<{ kind: "signed-in"; held: readonly string[] }>;
+  | Readonly<{ kind: "signed-in"; held: readonly string[]; /** They have no page address yet. */ needsAddress?: boolean }>;
 
 type BuilderMode =
   | Exclude<StackPickerMode, { kind: "signed-in" }>
-  | Readonly<{ kind: "signed-in"; held: readonly string[]; onSave: (args: SaveArgs) => Promise<SaveResult> }>;
+  | Readonly<{ kind: "signed-in"; held: readonly string[]; needsAddress?: boolean; onSave: (args: SaveArgs) => Promise<SaveResult> }>;
 
 const NOTHING_HELD: readonly string[] = [];
 
 export function StackPicker({ mode }: { mode: StackPickerMode }) {
-  return mode.kind === "signed-in" ? <SavingStackPicker held={mode.held} /> : <StackBuilder mode={mode} />;
+  return mode.kind === "signed-in" ? <SavingStackPicker held={mode.held} needsAddress={mode.needsAddress} /> : <StackBuilder mode={mode} />;
 }
 
-function SavingStackPicker({ held }: { held: readonly string[] }) {
+function SavingStackPicker({ held, needsAddress }: { held: readonly string[]; needsAddress?: boolean }) {
   const save = useMutation(saveSelection);
-  return <StackBuilder mode={{ kind: "signed-in", held, onSave: save }} />;
+  return <StackBuilder mode={{ kind: "signed-in", held, needsAddress, onSave: save }} />;
 }
 
 /** Past this many tools the save button would be screens away, so it stays at the foot of the screen. */
@@ -335,7 +335,7 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
         {tray.items.length > 0 && <button ref={saveButton} type="button" className="primary-action" disabled={saving} onClick={() => void saveTray(mode.onSave)}>
           {saving ? "Saving…" : saveButtonLabel(tray.items.length)}
         </button>}
-        {tray.saved && tray.items.length === 0 && <a ref={nextStep} className={`primary-action ${styles.next}`} href={savedNextStep(tray.saved).href}>{savedNextStep(tray.saved).label}</a>}
+        {tray.saved && tray.items.length === 0 && <a ref={nextStep} className={`primary-action ${styles.next}`} href={savedNextStep(tray.saved, mode.needsAddress).href}>{savedNextStep(tray.saved, mode.needsAddress).label}</a>}
       </> : mode.kind === "signed-out" ? <SignInButton mode="modal" forceRedirectUrl={firstResultReturnUrl(null)} signUpForceRedirectUrl={firstResultReturnUrl(null)}>
         <button ref={saveButton} type="button" className="primary-action" disabled={tray.items.length === 0}>{signInToSaveLabel(tray.items.length)}</button>
       </SignInButton> : <button type="button" className="primary-action" disabled>Checking your session…</button>}

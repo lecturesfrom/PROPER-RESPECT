@@ -75,9 +75,17 @@ function shownOrigin(shown: readonly PublicMeasurement[], sampleCard: boolean): 
   return samples ? "Rows marked Sample are invented, not account activity; the rest are owner-reported, not verified" : "Owner-reported, not verified";
 }
 
+/**
+ * Whether a number counts more people than the card's owner. Every other scope is one account, device or conversation, or
+ * isn't known. It says the workspace is shared, never that all of it is counted: coverage is kept apart, in Details.
+ */
+const countsWorkspace = (row: PublicMeasurement) => row.scope === "WORKSPACE" && row.sample !== "synthetic";
+const WORKSPACE_TAG = "Shared workspace";
+
 /** A card's front: the numbers in one row, then one line saying whose they are; how each was recorded stays on the back. */
 function MeasurementStats({ measurements, sampleCard }: { measurements: PublicMeasurement[]; sampleCard: boolean }) {
   const shown = measurements.slice(0, FRONT_MEASUREMENT_LIMIT);
+  const allWorkspace = shown.every(countsWorkspace);
   const more = measurements.length - shown.length;
   const mixed = shown.some(row => row.sample === "synthetic") && shown.some(row => row.sample !== "synthetic");
   const periods = shown.map(row => measurementPeriodInWords(row.period));
@@ -96,8 +104,10 @@ function MeasurementStats({ measurements, sampleCard }: { measurements: PublicMe
         <span>{countedThing(row)}</span>
         {!shared && <small>{periods[index]}</small>}
         {mixed && row.sample === "synthetic" && <em className="usage-measurement-sample">Sample</em>}
+        {!allWorkspace && countsWorkspace(row) && <em className="usage-measurement-sample">{WORKSPACE_TAG}</em>}
       </li>)}
     </ul>
+    {allWorkspace && <p className="card-activity-scope"><span>{WORKSPACE_TAG}, not just me</span></p>}
     <p className="usage-measurement-note">{note}</p>
   </section>;
 }
