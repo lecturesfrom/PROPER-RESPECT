@@ -5,6 +5,7 @@ import { internalAction, internalMutation, type MutationCtx } from "./_generated
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { canonicalPrivateEvidence } from "../src/domain/private-evidence";
+import { sameProductName } from "../src/domain/renamed-products";
 import {
   prepareImportedProp,
   proposeDrafts,
@@ -119,7 +120,7 @@ export async function ingestSignalsForOwner(ctx: MutationCtx, args: {
         throw new Error("Retained evidence identity mismatch.");
       }
       if (canonicalPrivateEvidence({ payload: existing.payload ?? "", observations: existing.observations ?? [] }) !== canonicalPrivateEvidence({ payload: signal.payload, observations: signal.observations ?? [] }) ||
-        (args.sourceKey !== undefined && (existing.detectedVendor !== signal.vendor || existing.detectedUrl !== signal.url))) {
+        (args.sourceKey !== undefined && (!sameProductName(existing.detectedVendor, signal.vendor) || existing.detectedUrl !== signal.url))) {
         throw new Error("Evidence identity collision: changed extraction requires a linked versioned capture; never overwrite the original.");
       }
       // Re-collection is not independent corroboration. Preserve the first

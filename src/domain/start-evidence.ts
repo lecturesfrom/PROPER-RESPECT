@@ -1,6 +1,7 @@
 import type { EvidenceObservation } from "./evidence-claims.ts";
 import { senderDomain } from "./mailbox-sender.ts";
 import { directoryDomainOwner, directoryEntry } from "./product-directory.ts";
+import { namesOf } from "./renamed-products.ts";
 import { DIRECTORY_ENTRIES } from "./product-directory-entries.ts";
 import type { StartProof } from "./start-proof.ts";
 
@@ -38,7 +39,7 @@ const words = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/g
 const under = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
 function names(product: StartProduct): string[] {
-  return [product.name, ...BILLED_AS[product.slug]?.names ?? []].filter(name => words(name).trim() !== "");
+  return [...namesOf(product.name), ...BILLED_AS[product.slug]?.names ?? []].filter(name => words(name).trim() !== "");
 }
 function ownDomains(product: StartProduct): string[] {
   const listed = directoryEntry(product.slug)?.evidence?.domains ?? [];

@@ -1,6 +1,7 @@
 import { reviewedMeasurementsForPublication } from "./retainedEvidence";
 import { sameGithubRefreshBinding, validGithubRefreshBinding, type GithubRefreshBinding } from "./githubRefreshIdentity";
 import { relationshipLinks } from "./relationshipLinks";
+import { currentLink, withCurrentCardNames, withCurrentName } from "../src/domain/renamed-products";
 import { isHttpUrl } from "../src/domain/http-url";
 import { validateProfileLinks } from "../src/domain/profile-links";
 import { mailboxTesterAllowed } from "../src/domain/mailbox-testers";
@@ -222,8 +223,9 @@ async function getStateHandler(ctx: QueryCtx, args: {
 
     const cards = await Promise.all(
       props.map(async (prop) => {
-        const product = await ctx.db.get(prop.productId);
-        const links = await relationshipLinks(ctx, prop._id);
+        const stored = await ctx.db.get(prop.productId);
+        const product = stored && withCurrentName(stored);
+        const links = await relationshipLinks(ctx, prop._id, product);
         const proofs = args.includeClaims === false ? [] : await ctx.db.query("proofs").withIndex("by_prop", q => q.eq("propId", prop._id)).take(100);
         const claims = [];
         for (const evidenceId of new Set(proofs.flatMap(proof => proof.rawEvidenceId ? [proof.rawEvidenceId] : []))) {
@@ -272,7 +274,7 @@ async function getStateHandler(ctx: QueryCtx, args: {
       brandEnrichmentAvailable: true,
       privateInventoryAvailable: true,
       mailboxAvailable: mailboxTesterAllowed(identity.email, process.env.MAILBOX_GOOGLE_TEST_EMAILS),
-      drafts,
+      drafts: drafts.map(draft => ({ ...draft, suggestedProductName: withCurrentName({ slug: draft.suggestedProductSlug, name: draft.suggestedProductName }).name })),
       connectors: connectors.map((connector) => ({
         _id: connector._id,
         _creationTime: connector._creationTime,
@@ -505,6 +507,7 @@ export const retainUpload = mutation({
           });
           product = (await ctx.db.get(productId))!;
         }
+        product = withCurrentName(product);
         const existingProps = await ctx.db
           .query("props")
           .withIndex("by_user", (q) => q.eq("userId", user._id))
@@ -720,7 +723,7 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
   }
   const previousPropIds = published ? await resolvePublishedCardPropIds(ctx, published, user._id, allProps) : [];
   const products = await Promise.all([...new Set(allProps.map(prop => prop.productId))].map(id => ctx.db.get(id)));
-  const productById = new Map(products.flatMap(product => product ? [[product._id, product] as const] : []));
+  const productById = new Map(products.flatMap(product => product ? [[product._id, withCurrentName(product)] as const] : []));
   const unresolvedSlugs = new Set((published?.profile.cards ?? []).flatMap((card, index) => previousPropIds[index] ? [] : [card.product.slug]));
   const shareAll = change.kind === "SHARE_ALL_CONFIRMED"
     ? await shareAllFromSavedState(ctx, allProps, productById, new Set(previousPropIds), unresolvedSlugs) : null;
@@ -901,7 +904,7 @@ async function preparePublication(ctx: QueryCtx | MutationCtx, user: Doc<"users"
     // Shown as the public reader shows them: a left-out card keeps its stored uses and credit, and only what still fits displays.
     const uses = listedUses(rest.product.slug, storedUses);
     const credit = listedCredit(storedCredit);
-    const card = { ...rest, ...(uses ? { uses } : {}), ...(credit ? { credit } : {}) };
+    const card = withCurrentCardNames({ ...rest, ...(uses ? { uses } : {}), ...(credit ? { credit } : {}) });
     const product = await ctx.db.query("products").withIndex("by_slug", q => q.eq("slug", card.product.slug)).unique();
     if (!product || product.domain !== card.product.domain) return card;
     const brand = await retainedProductBrand(ctx, product);
@@ -970,7 +973,7 @@ async function shareAllFromSavedState(ctx: QueryCtx | MutationCtx, allProps: Doc
       propId: prop._id, visibility: prop.visibility, onPublishedPage: onPage.has(prop._id),
       matchesUnresolvedPublishedCard: unresolvedSlugs.has(product.slug), relationshipVersion: prop.relationshipVersion,
       status: prop.status, level: prop.level, headline: prop.headline, note: prop.note, startedAt: prop.startedAt, startedAtSource: prop.startedAtSource,
-      cost: prop.cost, product: { name: product.name, domain: product.domain }, primaryLink: primaryLink ?? undefined,
+      cost: prop.cost, product: { name: product.name, domain: product.domain }, primaryLink: primaryLink ? currentLink(product.slug, primaryLink) : undefined,
     }];
   }));
   return shareAllSelections(candidates.flat());
@@ -1044,10 +1047,15 @@ export const publishSelected = mutation({
         visibility: "PUBLIC",
       });
       const links = await ctx.db.query("links").withIndex("by_prop", q => q.eq("propId", prop._id)).collect();
-      const sameLink = links.find(link => selection.primaryLink && link.type === selection.primaryLink.type && link.url === selection.primaryLink.url && link.label === selection.primaryLink.label);
+      const product = prepared.productById.get(prop.productId)!;
+      // The owner was shown a renamed product's link under its current name, so one saved before is the same link.
+      const chosen = selection.primaryLink && currentLink(product.slug, selection.primaryLink);
+      const sameLink = links.find(link => {
+        const shown = currentLink(product.slug, link);
+        return chosen && shown.type === chosen.type && shown.url === chosen.url && shown.label === chosen.label;
+      });
       for (const link of links) if (link.isPrimary !== (link._id === sameLink?._id)) await ctx.db.patch(link._id, { isPrimary: link._id === sameLink?._id });
       if (selection.primaryLink && !sameLink) await ctx.db.insert("links", { propId: prop._id, ...selection.primaryLink, isPrimary: true });
-      const product = prepared.productById.get(prop.productId)!;
       const drafts = await ctx.db.query("draftImports").withIndex("by_user_slug", q => q.eq("userId", user._id).eq("suggestedProductSlug", product.slug)).collect();
       for (const draft of drafts) if (draft.resultPropId === prop._id) await ctx.db.patch(draft._id, { status: "MERGED" });
       if (!brandProductIds.has(product._id)) {

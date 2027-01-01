@@ -76,7 +76,7 @@ test("public reads omit unsupported embedded parent brands without rewriting pub
   const identities = [
     { slug: "github-copilot", name: "GitHub Copilot", domain: "github.com" },
     { slug: "devin-desktop", name: "Devin Desktop", domain: "devin.ai" },
-    { slug: "notebooklm", name: "NotebookLM", domain: "notebooklm.google.com" },
+    { slug: "notebooklm", name: "Gemini Notebook", domain: "notebooklm.google.com" },
     { slug: "manual-notebooklm-existing", name: "NotebookLM", domain: "notebooklm.google.com" },
   ];
   const cards: PublicProfile["cards"] = identities.map(identity => ({

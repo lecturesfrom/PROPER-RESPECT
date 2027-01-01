@@ -6,6 +6,7 @@ import { requireUser } from "./authHelpers";
 import { PROOF_TYPE_BY_SOURCE } from "./discovery";
 import { canonicalJson } from "../src/domain/canonical-json";
 import { sha256 } from "../src/domain/product-knowledge";
+import { withCurrentName } from "../src/domain/renamed-products";
 import { isRelationshipConfirmed } from "../src/domain/inventory";
 import { userError } from "../src/domain/user-error";
 
@@ -16,6 +17,8 @@ function pageOptions(options: PaginationOptions) {
   if (!Number.isSafeInteger(options.numItems) || options.numItems < 1) throw new Error("Invalid page size.");
   return { ...options, numItems: Math.min(options.numItems, 10), maximumRowsRead: 25 };
 }
+
+const suggestedName = (draft: Doc<"draftImports">) => withCurrentName({ slug: draft.suggestedProductSlug, name: draft.suggestedProductName }).name;
 
 function inProgress(draft: Doc<"draftImports">) {
   return Boolean(draft.evidenceResolution && draft.evidenceResolution.nextOffset < draft.evidenceResolution.rawEvidenceIds.length);
@@ -88,7 +91,7 @@ export const list = query({
       const product = await ctx.db.query("products").withIndex("by_slug", q => q.eq("slug", draft.suggestedProductSlug)).unique();
       const identityIssue = !product || product.domain.trim().toLowerCase() !== draft.suggestedDomain.trim().toLowerCase()
         ? "The canonical product identity is unavailable or changed. Resolve the product identity before attaching originals." : undefined;
-      page.push({ id: draft._id, name: draft.suggestedProductName, slug: draft.suggestedProductSlug, domain: draft.suggestedDomain, evidenceCount: new Set(draft.rawEvidenceIds).size, progress: progress(draft), identityIssue });
+      page.push({ id: draft._id, name: suggestedName(draft), slug: draft.suggestedProductSlug, domain: draft.suggestedDomain, evidenceCount: new Set(draft.rawEvidenceIds).size, progress: progress(draft), identityIssue });
     }
     return { ...result, page };
   },
@@ -112,7 +115,7 @@ export const details = query({
     const chunk = await evidenceChunk(ctx, draft);
     const prop = draft.evidenceResolution ? await candidate(ctx, draft, product, draft.evidenceResolution.targetPropId) : null;
     return {
-      id: draft._id, name: draft.suggestedProductName,
+      id: draft._id, name: suggestedName(draft),
       sources: chunk.entries.map(({ raw, source }) => ({ id: raw._id, sourceType: source.type, ...(source.label ? { sourceLabel: source.label } : {}), capturedAt: raw.capturedAt, deleted: Boolean(raw.deletedAt) })),
       batch: { offset: chunk.offset, end: chunk.offset + chunk.entries.length, total: chunk.ids.length, skippedDeleted: draft.evidenceResolution?.skippedDeleted ?? 0 },
       target: prop ? relationship(prop) : null,

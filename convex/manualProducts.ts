@@ -8,7 +8,8 @@ import { extractDomain, type ProductIdentity } from "../src/domain/discovery";
 import { sha256 } from "../src/domain/product-knowledge";
 import { isHttpUrl } from "../src/domain/http-url";
 import { normalizeWebsite, resolveTypedCatalogProduct } from "../src/domain/typed-product";
-import { directoryEntry } from "../src/domain/product-directory";
+import { directoryEntry, directoryNamed } from "../src/domain/product-directory";
+import { withCurrentName } from "../src/domain/renamed-products";
 import { isRelationshipConfirmed, RELATIONSHIP_EDIT_FALLBACK, relationshipEditSchema, type RelationshipEdit } from "../src/domain/inventory";
 import { approvePendingDraftImports, relationshipState } from "./inventory";
 import { statusValidator } from "./validators";
@@ -95,13 +96,16 @@ export async function intakeRelationship(ctx: MutationCtx, user: Doc<"users">, i
 }): Promise<{ propId: Id<"props">; product: Doc<"products">; outcome: IntakeOutcome }> {
   const { resolved: { identity, primaryUrl, evidence }, edit, note, confirmDraft, operationId, requestJson, now } = input;
   let product = await ctx.db.query("products").withIndex("by_slug", q => q.eq("slug", identity.slug)).unique();
-  if (product && (product.domain !== identity.domain || product.name.toLowerCase() !== identity.name.toLowerCase())) {
+  // A listed product can be stored under another of its names, such as the one it had before its maker renamed it.
+  const sameName = product && (product.name.toLowerCase() === identity.name.toLowerCase() || directoryNamed(product.name)?.slug === identity.slug);
+  if (product && (product.domain !== identity.domain || !sameName)) {
     throw userError("The stored product identity conflicts with this product. It needs review before adding.");
   }
   if (!product) {
     const productId = await ctx.db.insert("products", identity);
     product = (await ctx.db.get(productId)) as Doc<"products">;
   }
+  product = withCurrentName(product);
   const existing = await ctx.db.query("props").withIndex("by_user_product", q => q.eq("userId", user._id).eq("productId", product._id)).first();
   if (existing) {
     if (!confirmDraft || !edit || isRelationshipConfirmed(existing)) return { propId: existing._id, product, outcome: "UNCHANGED" };
