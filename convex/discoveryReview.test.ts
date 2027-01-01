@@ -202,3 +202,16 @@ test("an open candidate query becomes an empty terminal page when the owner bind
   expect(await owner.query(api.discoveryReview.candidates, { draftId, paginationOpts: firstPage })).toEqual({ page: [], isDone: true, continueCursor: "" });
   expect((await owner.query(api.discoveryReview.details, { draftId })).target).toMatchObject({ id: b, headline: "Personal record" });
 });
+
+test("a Gemini Notebook discovery can be attached to one of two legacy NotebookLM cards", async () => {
+  const { t, owner, productId, draftId, b, choice } = await fixture();
+  await t.run(async ctx => {
+    await ctx.db.patch(productId, { name: "NotebookLM", slug: "notebooklm", domain: "notebooklm.google.com" });
+    await ctx.db.patch(draftId, { suggestedProductName: "Gemini Notebook", suggestedProductSlug: "notebooklm",
+      suggestedDomain: "notebook.google.com", suggestedUrl: "https://notebook.google.com/" });
+  });
+  const pending = await owner.query(api.discoveryReview.list, { paginationOpts: firstPage });
+  expect(pending.page[0].identityIssue).toBeUndefined();
+  const { expectedHash } = await choice();
+  expect(await owner.mutation(api.discoveryReview.attach, { draftId, propId: b, expectedHash })).toMatchObject({ processed: 2 });
+});
