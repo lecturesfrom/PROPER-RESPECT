@@ -1,3 +1,4 @@
+import { currentNotebookLink, currentNotebookProduct } from "../src/domain/notebook-identity";
 import { relationshipLinks } from "./relationshipLinks";
 import { uploadAttributionStatus } from "../src/domain/evidence-upload";
 import { paginationOptsValidator, type PaginationOptions } from "convex/server";
@@ -185,7 +186,8 @@ export const list = query({
       const links = await relationshipLinks(ctx, prop._id);
       const latestEvent = await ctx.db.query("relationshipEvents").withIndex("by_prop", q => q.eq("propId", prop._id)).order("desc").first();
       const associatedAccountEvidence = includeAccountEvidence === false ? [] : await associatedAccountEvidenceForProp(ctx, user._id, prop._id, product.slug);
-      return { prop, product: { ...product, brand }, links, associatedAccountEvidence,
+      const current = currentNotebookProduct(product);
+      return { prop, product: { ...current, brand }, links: links.map(link => currentNotebookLink(current, link)), associatedAccountEvidence,
         // Only the immediately preceding decision is needed by the History view.
         // Full append-only history is read separately when the card is opened.
         previousStatuses: latestEvent?.before.confirmed ? [latestEvent.before.status] : [],
@@ -195,7 +197,8 @@ export const list = query({
   },
 });
 
-function locatorRow(prop: Doc<"props">, product: Doc<"products">) {
+function locatorRow(prop: Doc<"props">, stored: Doc<"products">) {
+  const product = currentNotebookProduct(stored);
   return { propId: prop._id, productId: product._id, name: product.name, slug: product.slug, domain: product.domain,
     status: prop.status, level: prop.level, confirmed: isRelationshipConfirmed(prop), goTo: prop.goTo ?? false,
     headline: prop.headline };
@@ -226,7 +229,8 @@ export const detail = query({
     if (!product) return null;
     const brand = await retainedProductBrand(ctx, product);
     const links = await relationshipLinks(ctx, prop._id);
-    return { prop, product: { ...product, brand }, links, associatedAccountEvidence: [], previousStatuses: [] };
+    const current = currentNotebookProduct(product);
+    return { prop, product: { ...current, brand }, links: links.map(link => currentNotebookLink(current, link)), associatedAccountEvidence: [], previousStatuses: [] };
   },
 });
 

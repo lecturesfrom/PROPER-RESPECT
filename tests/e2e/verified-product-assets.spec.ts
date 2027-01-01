@@ -124,7 +124,7 @@ test("missing fonts preserve readable fallback text and intact official logos", 
 });
 
 const exactProducts = [
-  { slug: "notebooklm", domain: "notebooklm.google.com", name: "NotebookLM", initials: "N" },
+  { slug: "notebooklm", domain: "notebook.google.com", name: "Gemini Notebook", initials: "GN" },
   { slug: "devin-desktop", domain: "devin.ai", name: "Devin Desktop", initials: "DD" },
 ];
 const exactCards = exactProducts.flatMap(product => (["light", "dark"] as const).map(mode => ({
@@ -155,7 +155,7 @@ async function mountExactIcons(page: Page, fail = false) {
   await page.addScriptTag({ content: iconFixture });
   return externalRequests;
 }
-for (const width of [1280, 390]) test(`exact NotebookLM and Devin Desktop icons on both surfaces at ${width}px`, async ({ browser }, testInfo) => {
+for (const width of [1280, 390]) test(`exact Gemini Notebook and Devin Desktop icons on both surfaces at ${width}px`, async ({ browser }, testInfo) => {
   const context = await browser.newContext({ viewport: { width, height: 1000 }, deviceScaleFactor: 3 });
   const page = await context.newPage();
   try {

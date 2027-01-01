@@ -59,11 +59,12 @@ const PINNED_CATALOG = [
   },
   {
     slug: "notebooklm",
-    name: "NotebookLM",
-    domain: "notebooklm.google.com",
+    name: "Gemini Notebook",
+    domain: "notebook.google.com",
+    canonicalUrl: "https://notebook.google.com/",
     description: "Research and synthesis over supplied sources.",
     domains: ["notebooklm.google.com","notebooklm.google"],
-    aliases: ["notebooklm","notebook lm","google notebooklm"],
+    aliases: ["gemini notebook","notebooklm","notebook lm","google notebooklm"],
   },
   {
     slug: "notion",
@@ -376,4 +377,16 @@ it("adds no sender domain or catalog row for listed directory entries", () => {
   expect(canonicalCatalogProduct("salesforce")).toBeNull();
   expect(resolveCatalogProduct({ vendor: "Salesforce" })).toBeNull();
   expect(resolveCatalogProduct({ url: "https://tidal.com" })).toBeNull();
+});
+
+it("keeps old names and URLs on the same Gemini Notebook card", () => {
+  for (const input of [
+    { vendor: "NotebookLM" }, { vendor: "Gemini Notebook" },
+    { url: "https://notebooklm.google.com" }, { url: "https://notebook.google.com/" },
+  ]) {
+    expect(resolveCatalogProduct(input)).toMatchObject({
+      product: { slug: "notebooklm", name: "Gemini Notebook", domain: "notebook.google.com" },
+      canonicalUrl: "https://notebook.google.com/",
+    });
+  }
 });

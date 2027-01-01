@@ -9,5 +9,7 @@ export type ProductIcon = (typeof icons)[number];
 
 // Presentation only. A similar name or parent domain cannot identify a product.
 export function officialProductIcon(product: { slug: string; domain: string }): ProductIcon | undefined {
-  return icons.find(icon => icon.productSlug === product.slug && icon.canonicalDomain === product.domain);
+  const domain = product.slug === "notebooklm" && product.domain === "notebooklm.google.com"
+    ? "notebook.google.com" : product.domain;
+  return icons.find(icon => icon.productSlug === product.slug && icon.canonicalDomain === domain);
 }

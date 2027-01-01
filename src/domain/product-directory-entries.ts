@@ -70,10 +70,10 @@ export const DIRECTORY_ENTRIES: readonly DirectoryEntry[] = [
     evidence: { domains: ["wisprflow.ai", "flowvoice.ai"] },
   },
   {
-    slug: "notebooklm", name: "NotebookLM", domain: "notebooklm.google.com", website: "https://notebooklm.google.com",
+    slug: "notebooklm", name: "Gemini Notebook", domain: "notebook.google.com", website: "https://notebook.google.com/",
     description: "Research and synthesis over supplied sources.",
-    aliases: ["notebooklm", "notebook lm", "google notebooklm"], category: "AI",
-    evidence: { domains: ["notebooklm.google.com", "notebooklm.google"] },
+    aliases: ["gemini notebook", "notebooklm", "notebook lm", "google notebooklm"], category: "AI",
+    evidence: { domains: ["notebooklm.google.com", "notebooklm.google"], canonicalUrl: "https://notebook.google.com/" },
   },
   {
     slug: "notion", name: "Notion", domain: "notion.so", website: "https://notion.so",

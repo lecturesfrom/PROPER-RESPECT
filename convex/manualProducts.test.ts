@@ -300,3 +300,20 @@ test("unsafe websites and malformed operation inputs are rejected before any int
   expect(await t.run(ctx => ctx.db.query("manualProductIntakes").collect())).toEqual([]);
   expect(await t.run(ctx => ctx.db.query("products").collect())).toEqual([]);
 });
+
+test("adding Gemini Notebook reuses the original NotebookLM product without rewriting it", async () => {
+  const { t, owner } = await fixture();
+  const legacy = { slug: "notebooklm", name: "NotebookLM", domain: "notebooklm.google.com", description: "Research" };
+  const productId = await t.run(ctx => ctx.db.insert("products", legacy));
+  const propId = await owner.mutation(add, { name: "Gemini Notebook" });
+  expect(await owner.mutation(add, { name: "NotebookLM" })).toBe(propId);
+  expect(await owner.query(api.inventory.detail, { propId })).toMatchObject({
+    product: { _id: productId, name: "Gemini Notebook", domain: "notebook.google.com" },
+    links: [{ label: "Open Gemini Notebook", url: "https://notebook.google.com/" }],
+  });
+  await t.run(async ctx => {
+    expect(await ctx.db.query("products").collect()).toMatchObject([{ ...legacy, _id: productId }]);
+    expect(await ctx.db.query("props").collect()).toMatchObject([{ productId }]);
+    expect(await ctx.db.query("links").collect()).toMatchObject([{ url: "https://notebook.google.com/" }]);
+  });
+});
