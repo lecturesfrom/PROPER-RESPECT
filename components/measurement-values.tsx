@@ -75,16 +75,17 @@ function shownOrigin(shown: readonly PublicMeasurement[], sampleCard: boolean): 
   return samples ? "Rows marked Sample are invented, not account activity; the rest are owner-reported, not verified" : "Owner-reported, not verified";
 }
 
-/** Which shown numbers count more people than the card's owner. Every other scope is one account, device or conversation, or isn't known. */
-function workspaceShare(shown: readonly PublicMeasurement[]): "all" | "some" | "none" {
-  const count = shown.filter(row => row.scope === "WORKSPACE" && row.sample !== "synthetic").length;
-  return count === 0 ? "none" : count === shown.length ? "all" : "some";
-}
+/**
+ * Whether a number counts more people than the card's owner. Every other scope is one account, device or conversation, or
+ * isn't known. It says the workspace is shared, never that all of it is counted: coverage is kept apart, in Details.
+ */
+const countsWorkspace = (row: PublicMeasurement) => row.scope === "WORKSPACE" && row.sample !== "synthetic";
+const WORKSPACE_TAG = "Shared workspace";
 
 /** A card's front: the numbers in one row, then one line saying whose they are; how each was recorded stays on the back. */
 function MeasurementStats({ measurements, sampleCard }: { measurements: PublicMeasurement[]; sampleCard: boolean }) {
   const shown = measurements.slice(0, FRONT_MEASUREMENT_LIMIT);
-  const workspace = workspaceShare(shown);
+  const allWorkspace = shown.every(countsWorkspace);
   const more = measurements.length - shown.length;
   const mixed = shown.some(row => row.sample === "synthetic") && shown.some(row => row.sample !== "synthetic");
   const periods = shown.map(row => measurementPeriodInWords(row.period));
@@ -92,7 +93,6 @@ function MeasurementStats({ measurements, sampleCard }: { measurements: PublicMe
   const shared = periods.every(period => period === periods[0]) ? periods[0] : undefined;
   const note = [
     ...(shared ? [shared] : []),
-    ...(workspace === "some" ? ["Some of these are for my whole workspace, not just me"] : []),
     ...[shownOrigin(shown, sampleCard)].filter(origin => origin !== undefined),
     ...(measurements.some(row => row.status === "baseline") ? ["includes a baseline, which is not new activity"] : []),
     more > 0 ? `${more} more and how each was measured are in Details` : "how each was measured is in Details",
@@ -104,9 +104,10 @@ function MeasurementStats({ measurements, sampleCard }: { measurements: PublicMe
         <span>{countedThing(row)}</span>
         {!shared && <small>{periods[index]}</small>}
         {mixed && row.sample === "synthetic" && <em className="usage-measurement-sample">Sample</em>}
+        {!allWorkspace && countsWorkspace(row) && <em className="usage-measurement-sample">{WORKSPACE_TAG}</em>}
       </li>)}
     </ul>
-    {workspace === "all" && <p className="card-activity-scope"><span>My whole workspace</span></p>}
+    {allWorkspace && <p className="card-activity-scope"><span>{WORKSPACE_TAG}, not just me</span></p>}
     <p className="usage-measurement-note">{note}</p>
   </section>;
 }
