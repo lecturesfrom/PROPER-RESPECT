@@ -864,7 +864,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
               Product
               <select name="vendor" required defaultValue="Wispr Flow">
                 <option>Wispr Flow</option>
-                <option>NotebookLM</option>
+                <option>Gemini Notebook</option>
                 <option value="Devin">Devin (cloud)</option>
                 <option>Devin Desktop</option>
                 <option>Windsurf</option>

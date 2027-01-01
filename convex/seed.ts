@@ -117,7 +117,7 @@ export const seedKeegan = internalMutation({
 
     const notebooklmId = await upsertProduct(ctx, {
       seedKey: "notebooklm",
-      name: "NotebookLM",
+      name: "Gemini Notebook",
       slug: "notebooklm",
       domain: "notebooklm.google.com",
       description: "Grounded research and synthesis over my own sources.",
@@ -261,7 +261,7 @@ export const seedKeegan = internalMutation({
         status: "ACTIVE",
         visibility: "PUBLIC",
         headline: "Research grounded in my own sources.",
-        note: "I use NotebookLM to synthesize docs and research into working knowledge.",
+        note: "I use Gemini Notebook to synthesize docs and research into working knowledge.",
         startedAt: "2025-01-01",
         startedAtSource: "USER_CONFIRMED",
         activity: {
@@ -269,7 +269,7 @@ export const seedKeegan = internalMutation({
           attributionScope: "PERSONAL",
           capturedAt: "2026-07-26T18:00:00.000Z",
           freshness: "STALE",
-          provenanceLabel: "NotebookLM library snapshot",
+          provenanceLabel: "Gemini Notebook library snapshot",
           total: 42,
           artifacts: [],
         },
@@ -279,8 +279,8 @@ export const seedKeegan = internalMutation({
       seedKey: "keegan-notebooklm-primary",
       propId: notebooklmPropId,
       type: "CANONICAL",
-      url: "https://notebooklm.google.com",
-      label: "Check out NotebookLM",
+      url: "https://notebook.google.com",
+      label: "Check out Gemini Notebook",
       isPrimary: true,
     });
 
