@@ -31,6 +31,21 @@ export function currentLink<Link extends { url: string; label: string }>(slug: s
   return { ...link, label: `${verb} ${rename.name}`, ...(link.url.replace(/\/$/, "") === rename.formerHome ? { url: rename.home } : {}) };
 }
 
+/** The address a card opens when it has no link of its own: the product's domain, or its home page since it moved. */
+export function homeAddress(domain: string): string {
+  const address = `https://${domain}`;
+  return RENAMED_PRODUCTS.find(({ formerHome }) => formerHome === address)?.home ?? address;
+}
+
+/**
+ * How someone could have added the product by its current name while the list only knew the former one: with its
+ * current website, or by name alone.
+ */
+export function typedBeforeListed(slug: string): readonly Readonly<{ name: string; domain: string }>[] {
+  const rename = renameOf(slug);
+  return rename ? [new URL(rename.home).hostname, ""].map(domain => ({ name: rename.name, domain })) : [];
+}
+
 /** A published card's product and link as the page shows them now. The stored card keeps what its owner approved. */
 export function withCurrentCardNames<Card extends { product: { slug: string; name: string }; primaryLink?: { url: string; label: string } }>(card: Card): Card {
   const product = withCurrentName(card.product);
@@ -51,7 +66,7 @@ export function sameProductName(a: string | undefined, b: string | undefined): b
 
 /** Renamed products whose current name holds these words, for a search over rows still listed under the former name. */
 export function renamedSlugsMatching(text: string): readonly string[] {
-  const query = plain(text).replace(/\s+/g, " ");
+  const query = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   return query ? RENAMED_PRODUCTS.filter(({ name }) => plain(name).startsWith(query) || plain(name).includes(` ${query}`)).map(({ slug }) => slug) : [];
 }
 

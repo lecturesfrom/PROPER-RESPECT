@@ -1,7 +1,7 @@
 import { reviewedMeasurementsForPublication } from "./retainedEvidence";
 import { sameGithubRefreshBinding, validGithubRefreshBinding, type GithubRefreshBinding } from "./githubRefreshIdentity";
 import { relationshipLinks } from "./relationshipLinks";
-import { currentLink, withCurrentCardNames, withCurrentName } from "../src/domain/renamed-products";
+import { currentLink, homeAddress, withCurrentCardNames, withCurrentName } from "../src/domain/renamed-products";
 import { isHttpUrl } from "../src/domain/http-url";
 import { validateProfileLinks } from "../src/domain/profile-links";
 import { mailboxTesterAllowed } from "../src/domain/mailbox-testers";
@@ -529,7 +529,7 @@ export const retainUpload = mutation({
           await ctx.db.insert("links", {
             propId,
             type: "CANONICAL",
-            url: `https://${product.domain}`,
+            url: homeAddress(product.domain),
             label: `Open ${product.name}`,
             isPrimary: true,
           });
@@ -563,7 +563,7 @@ export const retainUpload = mutation({
             suggestedProductName: product.name,
             suggestedDomain: product.domain,
             suggestedDescription: product.description,
-            suggestedUrl: `https://${product.domain}`,
+            suggestedUrl: homeAddress(product.domain),
             rawEvidenceIds: [evidenceId],
             resultPropId: prop._id,
           });

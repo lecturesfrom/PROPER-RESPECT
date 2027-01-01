@@ -5,6 +5,7 @@ import { makeFunctionReference } from "convex/server";
 import { expect, test } from "vitest";
 import { api } from "./_generated/api";
 import { ingestSignalsForOwner } from "./discovery";
+import { sha256 } from "../src/domain/product-knowledge";
 import schema from "./schema";
 import type { Id } from "./_generated/dataModel";
 
@@ -59,7 +60,7 @@ test("a page shared before the rename shows the new name and home page, and noth
 test("search and the tool page show the new name before the page is next synced, and both names find the tool", async () => {
   const { t } = await savedBefore();
   const tool = { slug: "notebooklm", name: "Gemini Notebook", peopleNow: 1, peopleBefore: 0 };
-  for (const q of ["NotebookLM", "Gemini Notebook", "gemini", ""]) {
+  for (const q of ["NotebookLM", "Gemini Notebook", "Gemini-Notebook", "gemini", ""]) {
     expect((await t.query(api.publicProfiles.searchTools, { q })).tools).toEqual([tool]);
   }
   expect(await t.query(api.publicProfiles.toolPage, { slug: "notebooklm" })).toMatchObject(tool);
@@ -136,3 +137,19 @@ test("sharing the card again publishes the new name and keeps the one link it wa
   expect(stored.links[0].isPrimary).toBe(true);
   expect(stored.tool).toMatchObject({ productName: "Gemini Notebook", peopleNow: 1, searchText: expect.stringContaining("notebooklm") });
 });
+
+test.each([["with its website", NEW_HOME, "notebook.google.com"], ["by name alone", undefined, ""]])(
+  "someone who typed the new name %s before the list knew it keeps that one card when they add it again", async (_, website, domain) => {
+    const { t, other } = await savedBefore();
+    // The slug the app gave a tool only its owner had, from the account, name and website.
+    const before = await t.run(async ctx => {
+      const userId = (await ctx.db.query("users").withIndex("by_handle", q => q.eq("handle", "other")).unique())!._id;
+      const hash = await sha256(JSON.stringify([userId, "gemini notebook", domain]));
+      const productId = await ctx.db.insert("products", { slug: `manual-gemini-n-${hash.slice(0, 22)}`, name: "Gemini Notebook", domain, description: "" });
+      return ctx.db.insert("props", { userId, productId, visibility: "PRIVATE", status: "ACTIVE", relationshipVersion: 1, confirmedAt: "2026-09-01T00:00:00.000Z", headline: "My line.", note: "", ownerEntered: true });
+    });
+    const picks: Pick[] = [{ kind: "typed", name: "Gemini Notebook", ...(website ? { website } : {}), status: "ACTIVE" }];
+    const again = await other.mutation(saveSelection, { operationId: crypto.randomUUID(), picks });
+    expect(again.items).toMatchObject([{ propId: before, productName: "Gemini Notebook", outcome: "UNCHANGED" }]);
+    expect((await other.query(api.inventory.list, { paginationOpts: page })).page.map(item => item.prop.headline)).toEqual(["My line."]);
+  });

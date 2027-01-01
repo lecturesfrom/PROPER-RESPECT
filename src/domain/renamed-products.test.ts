@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { resolveCatalogProduct, resolveCatalogProductWebsite } from "./discovery";
 import { directoryAddress, directoryDomainOwner, directoryEntry, directoryNamed, parseDirectory, searchDirectory } from "./product-directory";
 import { officialProductIcon } from "./product-icons";
-import { currentLink, currentListedName, namesOf, RENAMED_PRODUCTS, renamedSlugsMatching, sameProductName, withCurrentCardNames, withCurrentName } from "./renamed-products";
+import { defaultPrimaryLink } from "./review";
+import { currentLink, currentListedName, homeAddress, namesOf, RENAMED_PRODUCTS, renamedSlugsMatching, sameProductName, withCurrentCardNames, withCurrentName } from "./renamed-products";
 import { classifyStartMail } from "./start-evidence";
 import { ownerLine } from "./system-lines";
 
@@ -89,6 +90,7 @@ it("two names match only when they are one product's", () => {
 it("a search for part of the new name finds the tool, and a part from the middle of a word doesn't", () => {
   expect(renamedSlugsMatching("gemini note")).toEqual(["notebooklm"]);
   expect(renamedSlugsMatching("Notebook")).toEqual(["notebooklm"]);
+  expect(renamedSlugsMatching("Gemini-Notebook")).toEqual(["notebooklm"]);
   expect(renamedSlugsMatching("book")).toEqual([]);
   expect(renamedSlugsMatching(" ")).toEqual([]);
 });
@@ -99,4 +101,10 @@ it("only an entry marked as moved may have its home page on another host, and th
   const directory = parseDirectory([{ ...entry, moved: true }]);
   expect(directory.domainOwner("old.example.com")?.slug).toBe("old");
   expect(directory.domainOwner("new.example.com")?.slug).toBe("old");
+});
+
+it("a card with no link of its own opens the product's home page where it is now", () => {
+  expect(homeAddress("notebooklm.google.com")).toBe("https://notebook.google.com");
+  expect(homeAddress("clay.com")).toBe("https://clay.com");
+  expect(defaultPrimaryLink(undefined, "notebooklm.google.com")?.link.url).toBe("https://notebook.google.com");
 });
