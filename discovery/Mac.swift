@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import CoreGraphics
 import Foundation
 
@@ -32,7 +33,22 @@ func record(_ now: Date, _ app: String?, _ previous: Report) -> Report {
     return report
 }
 
+// Atomic report replacement changes its inode, so lock a stable sibling.
+func claimCollector(in folder: URL) -> Int32 {
+    let path = folder.appendingPathComponent(".collector.lock").path
+    return open(path, O_CREAT | O_RDWR | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW, mode_t(0o600))
+}
+
 if CommandLine.arguments.contains("--test") {
+    let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
+    let lock = claimCollector(in: scratch)
+    precondition(lock >= 0 && claimCollector(in: scratch) == -1)
+    close(lock)
+    let restart = claimCollector(in: scratch)
+    precondition(restart >= 0)
+    close(restart)
+    try FileManager.default.removeItem(at: scratch)
     let now = Date(timeIntervalSince1970: 1801396800)
     let first = record(now, "slack", Report())
     precondition(record(now, "slack", first).days["slack"]?.count == 1)
@@ -48,6 +64,11 @@ guard readLine() == "START" else { exit(0) }
 umask(0o077)
 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
     attributes: [.posixPermissions: 0o700])
+let collector = claimCollector(in: directory)
+guard collector >= 0 else {
+    print("Cannot lock the report. Stop any other running companion and try again.")
+    exit(1)
+}
 var report = Report()
 if FileManager.default.fileExists(atPath: output.path) {
     report = try JSONDecoder().decode(Report.self, from: Data(contentsOf: output))
