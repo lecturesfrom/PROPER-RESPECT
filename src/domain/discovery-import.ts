@@ -22,6 +22,8 @@ export function matchesDiscoveryProduct(entry: DirectoryEntry, product: { slug: 
   if (!product.slug.startsWith("manual-")) return false;
   const name = product.name.trim().toLowerCase();
   const domain = product.domain.toLowerCase();
-  return (directoryNamed(name)?.slug === entry.slug || (entry.slug === "notebooklm" && name === "gemini notebook")) &&
-    (!domain || domain === entry.domain || domain.endsWith(`.${entry.domain}`));
+  const notebook = entry.slug === "notebooklm";
+  if (directoryNamed(name)?.slug !== entry.slug && !(notebook && name === "gemini notebook")) return false;
+  return !domain || domain === entry.domain || domain.endsWith(`.${entry.domain}`) ||
+    (notebook && ["notebook.google", "notebook.google.com", "notebooklm.google", "notebooklm.google.com"].includes(domain));
 }

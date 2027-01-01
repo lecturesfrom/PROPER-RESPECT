@@ -400,3 +400,16 @@ test("discovery refuses conflicting tool and account attribution before creating
   expect(await t.run(ctx => ctx.db.query("props").collect())).toHaveLength(1);
   expect(await t.run(ctx => ctx.db.query("rawEvidence").collect())).toEqual([]);
 });
+
+test.each(["notebook.google", "notebook.google.com", "notebooklm.google", "notebooklm.google.com"])(
+  "discovery reuses a named Gemini Notebook card at %s", async domain => {
+    const { owner, t, propId } = await fixture();
+    await t.run(async ctx => {
+      const prop = await ctx.db.get(propId);
+      await ctx.db.patch(prop!.productId, { name: "Gemini Notebook", slug: "manual-gemini-123", domain });
+    });
+    const text = discoveryPacket("gemini-notebook");
+    expect((await owner.mutation(retain, { propId, text })).propId).toBe(propId);
+    expect(await t.run(ctx => ctx.db.query("props").collect())).toHaveLength(1);
+  },
+);
