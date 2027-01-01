@@ -180,14 +180,14 @@ export const list = query({
     const user = await requireUser(ctx);
     const result = await ctx.db.query("props").withIndex("by_user", q => q.eq("userId", user._id)).paginate(boundedPage(paginationOpts, 25));
     const page = await Promise.all(result.page.map(async prop => {
-      const product = await ctx.db.get(prop.productId);
-      if (!product) throw new Error("Product unavailable.");
+      const stored = await ctx.db.get(prop.productId);
+      if (!stored) throw new Error("Product unavailable.");
+      const product = currentNotebookProduct(stored);
+      const links = (await relationshipLinks(ctx, prop._id)).map(link => currentNotebookLink(product, link));
       const brand = await retainedProductBrand(ctx, product);
-      const links = await relationshipLinks(ctx, prop._id);
       const latestEvent = await ctx.db.query("relationshipEvents").withIndex("by_prop", q => q.eq("propId", prop._id)).order("desc").first();
       const associatedAccountEvidence = includeAccountEvidence === false ? [] : await associatedAccountEvidenceForProp(ctx, user._id, prop._id, product.slug);
-      const current = currentNotebookProduct(product);
-      return { prop, product: { ...current, brand }, links: links.map(link => currentNotebookLink(current, link)), associatedAccountEvidence,
+      return { prop, product: { ...product, brand }, links, associatedAccountEvidence,
         // Only the immediately preceding decision is needed by the History view.
         // Full append-only history is read separately when the card is opened.
         previousStatuses: latestEvent?.before.confirmed ? [latestEvent.before.status] : [],
@@ -225,12 +225,12 @@ export const detail = query({
     const id = ctx.db.normalizeId("props", propId);
     const prop = id ? await ctx.db.get(id) : null;
     if (!prop || prop.userId !== user._id) return null;
-    const product = await ctx.db.get(prop.productId);
-    if (!product) return null;
+    const stored = await ctx.db.get(prop.productId);
+    if (!stored) return null;
+    const product = currentNotebookProduct(stored);
+    const links = (await relationshipLinks(ctx, prop._id)).map(link => currentNotebookLink(product, link));
     const brand = await retainedProductBrand(ctx, product);
-    const links = await relationshipLinks(ctx, prop._id);
-    const current = currentNotebookProduct(product);
-    return { prop, product: { ...current, brand }, links: links.map(link => currentNotebookLink(current, link)), associatedAccountEvidence: [], previousStatuses: [] };
+    return { prop, product: { ...product, brand }, links, associatedAccountEvidence: [], previousStatuses: [] };
   },
 });
 

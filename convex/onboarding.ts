@@ -1,3 +1,4 @@
+import { currentNotebookProduct, withNotebookIdentity } from "../src/domain/notebook-identity";
 import { reviewedMeasurementsForPublication } from "./retainedEvidence";
 import { sameGithubRefreshBinding, validGithubRefreshBinding, type GithubRefreshBinding } from "./githubRefreshIdentity";
 import { relationshipLinks } from "./relationshipLinks";
@@ -30,7 +31,6 @@ import { shareAllSelections } from "../src/domain/share-all";
 import { listedUses } from "../src/domain/product-uses";
 import { CREDIT_PLATFORMS, listedCredit, type PropsCredit } from "../src/domain/props-credit";
 import { publicPublication, syncSearchListing } from "./publicProfiles";
-import { currentNotebookProduct, withNotebookIdentity } from "../src/domain/notebook-identity";
 import { associatedAccountEvidenceForProp } from "./associatedAccountEvidence";
 import {
   profileLinkValidator,
