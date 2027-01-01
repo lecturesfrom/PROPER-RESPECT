@@ -11,13 +11,14 @@ import { RelationshipFocus } from "@/components/owner-collection";
 import { ProductCard } from "@/components/product-card";
 import { privateCardPrimaryLink } from "@/src/domain/product-destination";
 import { creditInputSchema, normalizeCredit } from "@/src/domain/props-credit";
+import type { StartProofSource } from "@/components/start-proof-field";
 import styles from "@/components/private-inventory.module.css";
 
 const initial: InventoryData = { hasMore: false, cards: [{
   prop: { _id: "synthetic-prop" as Id<"props">, _creationTime: 1, userId: "synthetic-owner" as Id<"users">,
     productId: "synthetic-product" as Id<"products">, status: "TESTING", visibility: "DRAFT", headline: "Synthetic suggestion", note: "" },
   product: { _id: "synthetic-product" as Id<"products">, _creationTime: 1, name: "Example Tool", slug: "example", domain: "example.com", description: "Synthetic interaction fixture", brand: undefined },
-  links: [], previousStatuses: [], associatedAccountEvidence: [],
+  links: [], previousStatuses: [], associatedAccountEvidence: [], startProof: undefined,
 }] };
 
 const syntheticEvidence: InventoryEvidence[number] = {
@@ -67,6 +68,13 @@ export function InventoryFixture() {
   const holdNextResponse = useRef(false);
   const [heldSave, setHeldSave] = useState<(() => void) | null>(null);
   const [focused, setFocused] = useState(false);
+  // One synthetic mailbox with a first bill, a latest bill and a sign up in it, found when the search is pressed.
+  const [startState, setStartState] = useState<StartProofSource["state"] | null>(null);
+  const startProof: StartProofSource | undefined = startState ? { state: startState, mailboxes: [{ accountId: "synthetic-mailbox", generation: 1, label: "synthetic@example.test" }],
+    onFind: async () => {
+      setStartState(current => ({ shown: current?.shown ?? false, found: { startedBy: "2023-03-02", proof: { signedUp: { month: "2023-03", from: "EMAIL" }, firstBill: "2023-06", lastBill: "2026-12" } } }));
+      return { found: 3, removed: 0, whole: true };
+    } } : undefined;
   const [comparison, setComparison] = useState(false);
   const [correctionNotice, setCorrectionNotice] = useState("");
   const operations = useRef(new Map<string, { request: string; data: InventoryData; result: FunctionReturnType<typeof api.inventory.save> }>());
@@ -89,12 +97,14 @@ export function InventoryFixture() {
     const version = args.expectedVersion + 1;
     const next: InventoryData = { ...data, cards: data.cards.map(item => item.prop._id !== args.propId ? item : ({ ...item,
       previousStatuses: item.prop.confirmedAt ? [item.prop.status] : [],
+      startProof: args.showStartProof === undefined ? item.startProof : args.showStartProof ? startState?.found?.proof : undefined,
       prop: { ...item.prop, status: args.status, level: args.level, goTo: args.goTo, headline: args.headline, uses: args.uses, credit: credit.credit, note: args.note,
         startedAt: args.startedAt, supportingUrl: args.supportingUrl, relationshipVersion: version,
         activityEvidenceId: args.clearActivity ? undefined : args.activityEvidenceId ?? item.prop.activityEvidenceId,
         activity: args.clearActivity ? undefined : evidence.find(source => source.id === args.activityEvidenceId)?.suggestedActivity ?? item.prop.activity,
         visibility: "PRIVATE", confirmedAt: item.prop.confirmedAt ?? "2026-09-18T12:00:00.000Z" },
     })) };
+    if (args.showStartProof !== undefined) setStartState(current => current && { ...current, shown: args.showStartProof! });
     const result = { version, duplicate: false };
     operations.current.set(args.operationId, { request, data: next, result });
     if (loseNextResponse.current) {
@@ -104,7 +114,7 @@ export function InventoryFixture() {
     setData(next);
     return result;
   }
-  const renderDetails = (item: InventoryData["cards"][number]) => <InventoryRelationshipDetails focused={focused} item={item} evidence={evidence} onSave={onSave}
+  const renderDetails = (item: InventoryData["cards"][number]) => <InventoryRelationshipDetails focused={focused} item={item} startProof={startProof} evidence={evidence} onSave={onSave}
     onDeleteEvidence={async evidenceId => {
       setDeletions(current => [...current, evidenceId]);
       setEvidence(current => current.filter(source => source.id !== evidenceId));
@@ -128,6 +138,7 @@ export function InventoryFixture() {
         primaryLink: privateCardPrimaryLink({ product: initial.cards[0].product, links: [], associatedEvidence: [] }) }} /></div>}
     <button type="button" onClick={() => setData(groupedGitHub)}>Load grouped GitHub fixture</button>
     <button type="button" onClick={() => setData(clay)}>Load Clay fixture</button>
+    <button type="button" onClick={() => setStartState({ found: null, shown: false })}>Connect a synthetic mailbox</button>
     <button type="button" onClick={() => { loseNextResponse.current = true; }}>Simulate one lost save response</button>
     <button type="button" onClick={() => { holdNextResponse.current = true; }}>Hold next save response</button>
     {heldSave && <button type="button" onClick={heldSave}>Finish held save</button>}

@@ -24,6 +24,7 @@ import {
 import { rapidFireUrl, withoutRapidFire } from "@/src/client/rapid-fire";
 import { RapidFire } from "./rapid-fire";
 import { StartDateInput } from "./start-date-input";
+import { StartProofField, useStartProof } from "./start-proof-field";
 import styles from "./walkthrough.module.css";
 
 // Each screen ends with this many use choices at most; "Something else" covers the rest.
@@ -68,6 +69,7 @@ export function ToolScreen({ item, progress, onDone, onLeave }: {
   const save = useMutation(api.inventory.save);
   const remove = useMutation(api.inventory.removeNeverUsed);
   const evidence = usePaginatedQuery(api.inventory.evidence, { propId: item.propId as Id<"props"> }, { initialNumItems: SOURCES_READ });
+  const startProof = useStartProof(item.propId as Id<"props">);
   const loaded = evidence.status !== "LoadingFirstPage";
   const sources = loaded ? evidence.results.map(source => ({ sourceType: source.sourceType, route: source.captureProvenance?.route, adapterId: source.captureProvenance?.adapter.id })) : undefined;
   const [answer, setAnswer] = useState<WalkthroughAnswer>(() => initialAnswer(card));
@@ -158,6 +160,8 @@ export function ToolScreen({ item, progress, onDone, onLeave }: {
       <StartDateInput value={answer.startedAt} aria-describedby={`${ids}-since`} disabled={busy} onChange={startedAt => change({ startedAt })} />
       <span id={`${ids}-since`} className={styles.hint}>Leave it blank if you don&apos;t know. Signup dates aren&apos;t first use.</span>
     </label>}
+    {fields.asksSince && <StartProofField productName={product.name} source={startProof} startedAt={answer.startedAt} disabled={busy}
+      shown={answer.showStartProof ?? startProof?.state.shown ?? false} onShownChange={showStartProof => change({ showStartProof })} onUseDate={startedAt => change({ startedAt })} />}
 
     {fields.asksCredit && <Collapsible className={styles.credit} defaultOpen={Boolean(answer.creditHandle)}>
       <CollapsibleTrigger className={`collection-disclosure ${styles.disclosure}`}>Who put you on {product.name}? (optional)</CollapsibleTrigger>

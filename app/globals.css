@@ -473,7 +473,8 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
   overflow-wrap: anywhere;
 }
 
-.card-cost {
+/* What backs the start date, on the front beside the cost and again on the back. */
+:is(.card-cost, .card-front .card-start-proof) {
   font-size: 0.75rem;
   font-weight: 650;
   line-height: 1.4;
@@ -1563,7 +1564,7 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
 .collection-add h2 { font: 900 2rem var(--homepage-sans), Arial, sans-serif; margin-bottom: .5rem; }
 .collection-add > p { max-width: 48rem; line-height: 1.5; }
 /* Every control in the collection shell is at least a 44px tap target; brand cards keep their own sizes. */
-.onboarding-shell :is(input:not([type="checkbox"], [type="radio"]), select, textarea, button):not(.product-card *) { min-height: 44px; box-sizing: border-box; }
+.onboarding-shell :is(input:not([type="checkbox"], [type="radio"]), select, textarea, button:not([role="checkbox"])):not(.product-card *) { min-height: 44px; box-sizing: border-box; }
 .onboarding-shell details > summary { padding-block: max(.5rem, calc((44px - 1lh) / 2)); }
 .onboarding-shell :is(.review-toggle, .profile-link-choice, .sharing-preview-confirmation) { min-height: 44px; }
 .collection-identity .identity-address { overflow-wrap: anywhere; }

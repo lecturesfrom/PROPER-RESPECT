@@ -16,6 +16,7 @@ import { AccountEvidence } from "./account-evidence";
 import { ProductCard } from "./product-card";
 import { ProductCardSkeleton } from "./product-card-skeleton";
 import { PrivateEvidencePanel } from "./private-evidence-panel";
+import { StartProofField, useStartProof, type StartProofSource } from "./start-proof-field";
 import { ProductBrandControls } from "./product-brand-controls";
 import { DiscoveryReview } from "./discovery-review";
 import { StartDateInput } from "./start-date-input";
@@ -100,8 +101,8 @@ function CreditQuestion({ productName, credit }: { productName: string; credit?:
   </fieldset>;
 }
 
-function RelationshipEditor({ item, evidence, onSave, startedAt, onStartDateChange, dateNotice, supportingContext, saveNotice, focused }: {
-  item: Item; evidence: InventoryEvidence; onSave: (input: SaveInput) => Promise<SaveResult>;
+function RelationshipEditor({ item, evidence, onSave, startedAt, onStartDateChange, dateNotice, supportingContext, saveNotice, focused, startProof }: {
+  item: Item; startProof?: StartProofSource; evidence: InventoryEvidence; onSave: (input: SaveInput) => Promise<SaveResult>;
   startedAt: string; onStartDateChange: (value: string) => void; dateNotice: string;
   supportingContext: ReactNode; saveNotice: string; focused: boolean;
 }) {
@@ -121,6 +122,9 @@ function RelationshipEditor({ item, evidence, onSave, startedAt, onStartDateChan
   const help = headlineHelp({ productName: item.product.name, productSlug: item.product.slug, confirmed,
     status: chosenLevel ? levelStatus(chosenLevel) : item.prop.status, level: chosenLevel, uses: productUseLabels(item.product.slug, currentUses), startedAt });
   const headline = headlineField(ownerHeadline, help.suggestion);
+  // Whether its card shows the proof: as saved, until the owner changes it here.
+  const [proofDraft, setProofDraft] = useState<{ version: number; shown: boolean }>();
+  const proofShown = proofDraft?.version === version ? proofDraft.shown : startProof?.state.shown ?? false;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ version, text: "" });
   const retry = useRef<{ body: string; id: string } | null>(null);
@@ -145,6 +149,7 @@ function RelationshipEditor({ item, evidence, onSave, startedAt, onStartDateChan
       supportingUrl: String(form.get("supportingUrl") ?? "") || undefined,
       activityEvidenceId: (activityChoice === "__remove__" ? undefined : activityChoice || undefined) as Id<"rawEvidence"> | undefined,
       clearActivity: activityChoice === "__remove__" ? true : undefined,
+      ...(startProof?.state.found ? { showStartProof: proofShown } : {}),
     };
     const body = JSON.stringify(fields);
     if (retry.current?.body !== body) retry.current = { body, id: crypto.randomUUID() };
@@ -182,6 +187,8 @@ function RelationshipEditor({ item, evidence, onSave, startedAt, onStartDateChan
       </label>
       {dateNotice && <p className={styles.dateNotice} role="status">{dateNotice}</p>}
       <p className={styles.hint}>Leave it blank if you don’t know. The day you signed up isn’t always the day you started.</p>
+      <StartProofField productName={item.product.name} source={startProof} startedAt={startedAt} shown={proofShown}
+        onShownChange={shown => setProofDraft({ version, shown })} onUseDate={onStartDateChange} />
     </fieldset>
     {message.version === version && message.text && <p role="status">{message.text}</p>}
   </form>
@@ -239,7 +246,7 @@ export function DeleteOriginal({ sourceLabel, onDelete, onDeleted }: {
 }
 
 type RelationshipDetailsProps = {
-  focused?: boolean;
+  focused?: boolean; startProof?: StartProofSource;
   item: Item; evidence: InventoryEvidence; selectedEvidence?: InventoryEvidence[number] | null;
   hasMoreEvidence?: boolean; loadingMoreEvidence?: boolean; onLoadMoreEvidence?: () => void;
   onSave: (input: SaveInput) => Promise<SaveResult>;
@@ -252,7 +259,7 @@ export function InventoryRelationshipDetails(props: RelationshipDetailsProps) {
   return <RelationshipDetails key={props.item.prop._id} {...props} />;
 }
 
-function RelationshipDetails({ item, evidence, selectedEvidence, hasMoreEvidence = false, loadingMoreEvidence = false, onLoadMoreEvidence, onSave, onDeleteEvidence, renderEvidence, renderHistory, focused = false }: RelationshipDetailsProps) {
+function RelationshipDetails({ item, evidence, selectedEvidence, hasMoreEvidence = false, loadingMoreEvidence = false, onLoadMoreEvidence, onSave, onDeleteEvidence, renderEvidence, renderHistory, focused = false, startProof }: RelationshipDetailsProps) {
   const [saveNotice, setSaveNotice] = useState("");
   const [deleteNotice, setDeleteNotice] = useState("");
   const [saving, setSaving] = useState(false);
@@ -300,7 +307,7 @@ function RelationshipDetails({ item, evidence, selectedEvidence, hasMoreEvidence
       {renderEvidence && <details className={styles.claims}><summary>See what was found, and correct it</summary>{renderEvidence(item, { onUseStartDate: useStartDate, disabled: saving })}</details>}
     </aside>;
   return <div className={focused ? `${styles.relationshipColumns} ${styles.focusedColumns}` : styles.relationshipColumns}>
-      <RelationshipEditor item={item} evidence={sources} onSave={save}
+      <RelationshipEditor item={item} evidence={sources} onSave={save} startProof={startProof}
         startedAt={currentDraft?.value ?? item.prop.startedAt ?? ""} dateNotice={currentDraft?.notice ?? ""}
         onStartDateChange={value => setDateDraft({ value, version, notice: "" })}
         supportingContext={supportingContext} saveNotice={saveNotice} focused={focused} />
@@ -313,11 +320,12 @@ function RelationshipDetails({ item, evidence, selectedEvidence, hasMoreEvidence
 export function InventoryDetails({ item, onSave, brandEnrichmentAvailable, focused = false }: { item: Item; onSave: (input: SaveInput) => Promise<SaveResult>; brandEnrichmentAvailable: boolean; focused?: boolean }) {
   const evidence = usePaginatedQuery(api.inventory.evidence, { propId: item.prop._id }, { initialNumItems: 10 });
   const selectedEvidence = useQuery(api.inventory.selectedActivity, { propId: item.prop._id });
+  const startProof = useStartProof(item.prop._id);
   const deleteEvidence = useMutation(api.onboarding.deleteEvidence);
   if (evidence.status === "LoadingFirstPage" || selectedEvidence === undefined) {
     return <ProductCardSkeleton label="Loading relationship and supporting context…" log="EVIDENCE · LOADING" />;
   }
-  return <><InventoryRelationshipDetails focused={focused} item={item} evidence={evidence.results} selectedEvidence={selectedEvidence}
+  return <><InventoryRelationshipDetails focused={focused} item={item} startProof={startProof} evidence={evidence.results} selectedEvidence={selectedEvidence}
     hasMoreEvidence={evidence.status !== "Exhausted"} loadingMoreEvidence={evidence.status === "LoadingMore"} onLoadMoreEvidence={() => evidence.loadMore(10)} onSave={onSave}
     onDeleteEvidence={evidenceId => deleteEvidence({ evidenceId })}
     renderEvidence={(current, controls) => <PrivateEvidencePanel propId={current.prop._id} productName={current.product.name} productSlug={current.product.slug} {...controls} />}
@@ -329,7 +337,7 @@ export function InventoryDetails({ item, onSave, brandEnrichmentAvailable, focus
 function InventoryCard({ item, index, expandedActivity = false }: { item: Item; index: number; expandedActivity?: boolean }) {
   return <ProductCard audience="owner" index={index} expandedActivity={expandedActivity} relationshipConfirmed={isRelationshipConfirmed(item.prop)} goTo={item.prop.goTo} card={{
     product: item.product, status: item.prop.status, level: item.prop.level, headline: item.prop.headline, uses: item.prop.uses, credit: listedCredit(item.prop.credit), note: item.prop.note,
-    startedAt: item.prop.startedAt, activity: item.prop.activity, cost: item.prop.cost,
+    startedAt: item.prop.startedAt, startProof: item.startProof, activity: item.prop.activity, cost: item.prop.cost,
     primaryLink: privateCardPrimaryLink({
       product: item.product,
       links: item.links,

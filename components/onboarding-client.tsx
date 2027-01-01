@@ -565,6 +565,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount, voice = false
                       credit: listedCredit(card.prop.credit),
                       note: card.prop.note,
                       startedAt: card.prop.startedAt,
+                      startProof: card.startProof,
                       activity: card.prop.activity,
                       cost: card.prop.cost,
                       primaryLink: privateDestination,
