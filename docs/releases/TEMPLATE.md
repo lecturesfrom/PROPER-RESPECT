@@ -30,15 +30,19 @@ every step. Setup (GitHub environments, secrets, `PUBLIC_HANDLE`) is in
    git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z
    ```
 
-3. **Approve `backend`** in the Actions run, under **Review deployments**, and
-   watch it. It deploys Convex and records `DEPLOYED_SHA`.
-4. **Run any migration this release lists** (none by default), dry run first,
+3. **Approve the website check** in the Actions run, under **Review
+   deployments** (it shows as `production-frontend`). It reads Vercel and
+   changes nothing. If it fails, nothing was deployed: fix what it names, then
+   choose **Re-run failed jobs**.
+4. **Approve `backend`** the same way, and watch it. It deploys Convex and
+   records `DEPLOYED_SHA`.
+5. **Run any migration this release lists** (none by default), dry run first,
    before you approve `frontend`. If nothing waited for your approval, follow
    this release's own migration plan instead.
-5. **Approve `frontend`** and watch it. It deploys, checks the production
+6. **Approve `frontend`** and watch it. It deploys, checks the production
    alias, and smoke tests `/`, `/$PUBLIC_HANDLE` and `/sitemap.xml`.
-6. **Verify** signed out, then signed in as the owner.
-7. **Check the refresh receipt.** Decide whether this release restarts the
+7. **Verify** signed out, then signed in as the owner.
+8. **Check the refresh receipt.** Decide whether this release restarts the
    30-day receipt count (brief Section 10) and note it here.
 
 If the frontend fails, use Vercel Instant Rollback and keep the backend. Never
