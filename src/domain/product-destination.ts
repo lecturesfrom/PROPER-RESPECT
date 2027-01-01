@@ -1,5 +1,6 @@
 import { extractDomain } from "./discovery.ts";
 import { parseLooseHttpUrl } from "./http-url.ts";
+import { homeAddress } from "./renamed-products.ts";
 
 export type DestinationProduct = {
   name: string;
@@ -114,7 +115,7 @@ export function privateCardPrimaryLink(input: {
   if (input.product.domain) {
     return {
       type: "CANONICAL",
-      url: `https://${input.product.domain}`,
+      url: homeAddress(input.product.domain),
       label: `Open ${input.product.name}`,
     };
   }
@@ -128,7 +129,7 @@ export function offeredPrivatePublicationLink(input: {
   associatedEvidence: AssociatedAccountEvidence[];
 }): DestinationLink | undefined {
   const stored = input.links.find(link => link.isPrimary);
-  const storedUrl = stored?.url ?? (input.product.domain ? `https://${input.product.domain}` : undefined);
+  const storedUrl = stored?.url ?? (input.product.domain ? homeAddress(input.product.domain) : undefined);
   const privateLink = privateCardPrimaryLink(input);
   if (!privateLink || !storedUrl || privateLink.url === storedUrl) return undefined;
   return privateLink;

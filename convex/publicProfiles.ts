@@ -13,6 +13,7 @@ import { isRelationshipLevel, type RelationshipLevel } from "../src/domain/relat
 import { listedUses, type ProductUses } from "../src/domain/product-uses";
 import { listedCredit, type PropsCredit } from "../src/domain/props-credit";
 import { PUBLISHED_URL_MAX } from "../src/domain/published-text-limits";
+import { currentListedName, renamedSlugsMatching, withCurrentCardNames, withCurrentName } from "../src/domain/renamed-products";
 import {
   publicRetainedMailboxAggregate,
   type RetainedMailboxRow,
@@ -62,8 +63,9 @@ export async function readPublishedProfile(ctx: QueryCtx, handle: string) {
     // platform's rule are dropped on read; storage is unchanged.
     const uses = listedUses(rest.product.slug, storedUses);
     const credit = listedCredit(storedCredit);
-    const stored: typeof rest & { level?: RelationshipLevel; uses?: ProductUses; credit?: PropsCredit } = {
-      ...rest, ...(isRelationshipLevel(storedLevel) ? { level: storedLevel } : {}), ...(uses ? { uses } : {}), ...(credit ? { credit } : {}),
+    const current = withCurrentCardNames(rest);
+    const stored: typeof current & { level?: RelationshipLevel; uses?: ProductUses; credit?: PropsCredit } = {
+      ...current, ...(isRelationshipLevel(storedLevel) ? { level: storedLevel } : {}), ...(uses ? { uses } : {}), ...(credit ? { credit } : {}),
     };
     const linked = stored.primaryLink && !isHttpUrl(stored.primaryLink.url) ? { ...stored, primaryLink: undefined } : stored;
     const activity = withHttpArtifacts(linked.activity);
@@ -363,7 +365,10 @@ function searchTerm(q: string) {
 }
 
 const toolSummaryValidator = v.object({ slug: v.string(), name: v.string(), peopleNow: v.number(), peopleBefore: v.number() });
-const toolSummary = (tool: Doc<"listedTools">) => ({ slug: tool.productSlug, name: tool.productName, peopleNow: tool.peopleNow, peopleBefore: tool.peopleBefore });
+// A row listed before a product was renamed holds the former name until its page is next synced.
+const shownName = (row: { productSlug: string; productName: string }) => withCurrentName({ slug: row.productSlug, name: row.productName }).name;
+const withShownName = <Row extends { productSlug: string; productName: string }>(row: Row): Row => ({ ...row, productName: shownName(row) });
+const toolSummary = (tool: Doc<"listedTools">) => ({ slug: tool.productSlug, name: shownName(tool), peopleNow: tool.peopleNow, peopleBefore: tool.peopleBefore });
 const toolGroupValidator = v.object({
   people: v.array(v.object({ handle: v.string(), displayName: v.string(), levelLabel: v.string(), line: v.optional(v.string()) })),
   nextAfter: v.union(v.string(), v.null()),
@@ -380,10 +385,10 @@ export const searchPeople = query({
       : await ctx.db.query("listedPages").withIndex("by_sort_name").take(SEARCH_RESULTS_MAX + 1);
     const people = rows.slice(0, SEARCH_RESULTS_MAX).sort(bySortName);
     return { people: await Promise.all(people.map(async ({ handle, displayName, tools }) => {
-      if (tools) return { handle, displayName, tools };
+      if (tools) return { handle, displayName, tools: tools.map(currentListedName) };
       // A row written before its page's tools were kept with it: name the ones search holds for the page.
       const cards = await ctx.db.query("listedCards").withIndex("by_handle", q => q.eq("handle", handle)).take(PERSON_TOOLS_READ);
-      return { handle, displayName, tools: personTools(cards) };
+      return { handle, displayName, tools: personTools(cards.map(withShownName)) };
     })), more: rows.length > SEARCH_RESULTS_MAX };
   },
 });
@@ -397,7 +402,10 @@ export const searchTools = query({
     const rows = term
       ? (await ctx.db.query("listedTools").withSearchIndex("search_tools", search => search.search("searchText", searchWords(term))).take(SEARCH_RESULTS_MAX + 1))
       : await ctx.db.query("listedTools").withIndex("by_people").order("desc").take(SEARCH_RESULTS_MAX + 1);
-    const tools = rows.slice(0, SEARCH_RESULTS_MAX);
+    // A tool still listed under its former name is found by its current one too.
+    const renamed = (await Promise.all(renamedSlugsMatching(term).filter(slug => !rows.some(row => row.productSlug === slug))
+      .map(slug => ctx.db.query("listedTools").withIndex("by_slug", q => q.eq("productSlug", slug)).unique()))).filter(row => row !== null);
+    const tools = [...renamed, ...rows].slice(0, SEARCH_RESULTS_MAX).map(withShownName);
     if (term) tools.sort((a, b) => a.productName.localeCompare(b.productName, "en"));
     return { tools: tools.map(toolSummary), more: rows.length > SEARCH_RESULTS_MAX };
   },
@@ -457,7 +465,7 @@ export const pagesInCommon = query({
         .withIndex("by_product_people", q => q.eq("productSlug", card.productSlug).eq("usedBefore", usedBefore)).take(COMMON_PEOPLE_READ)));
       return groups.flat().sort(bySortName).slice(0, COMMON_PEOPLE_READ);
     }));
-    return commonPages(handle, rows.flat());
+    return commonPages(handle, rows.flat().map(withShownName));
   },
 });
 
@@ -471,7 +479,7 @@ export const toolsOnSamePages = query({
       .withIndex("by_product_people", q => q.eq("productSlug", slug).eq("usedBefore", usedBefore)).take(ALONGSIDE_PEOPLE_READ)));
     const people = groups.flat().sort(bySortName).slice(0, ALONGSIDE_PEOPLE_READ);
     const pages = await Promise.all(people.map(({ handle }) => ctx.db.query("listedCards").withIndex("by_handle", q => q.eq("handle", handle)).take(ALONGSIDE_TOOLS_READ)));
-    return toolsAlongside(slug, pages.flat());
+    return toolsAlongside(slug, pages.flat().map(withShownName));
   },
 });
 

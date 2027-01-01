@@ -1,4 +1,5 @@
 import { relationshipLinks } from "./relationshipLinks";
+import { currentLink, withCurrentName } from "../src/domain/renamed-products";
 import { uploadAttributionStatus } from "../src/domain/evidence-upload";
 import { paginationOptsValidator, type PaginationOptions } from "convex/server";
 import { v } from "convex/values";
@@ -190,10 +191,10 @@ export const list = query({
       const product = await ctx.db.get(prop.productId);
       if (!product) throw new Error("Product unavailable.");
       const brand = await retainedProductBrand(ctx, product);
-      const links = await relationshipLinks(ctx, prop._id);
+      const links = await relationshipLinks(ctx, prop._id, product);
       const latestEvent = await ctx.db.query("relationshipEvents").withIndex("by_prop", q => q.eq("propId", prop._id)).order("desc").first();
       const associatedAccountEvidence = includeAccountEvidence === false ? [] : await associatedAccountEvidenceForProp(ctx, user._id, prop._id, product.slug);
-      return { prop, product: { ...product, brand }, links, associatedAccountEvidence, startProof: await shownStartProof(ctx, prop, product),
+      return { prop, product: { ...withCurrentName(product), brand }, links, associatedAccountEvidence, startProof: await shownStartProof(ctx, prop, product),
         // Only the immediately preceding decision is needed by the History view.
         // Full append-only history is read separately when the card is opened.
         previousStatuses: latestEvent?.before.confirmed ? [latestEvent.before.status] : [],
@@ -204,7 +205,7 @@ export const list = query({
 });
 
 function locatorRow(prop: Doc<"props">, product: Doc<"products">) {
-  return { propId: prop._id, productId: product._id, name: product.name, slug: product.slug, domain: product.domain,
+  return { propId: prop._id, productId: product._id, name: withCurrentName(product).name, slug: product.slug, domain: product.domain,
     status: prop.status, level: prop.level, confirmed: isRelationshipConfirmed(prop), goTo: prop.goTo ?? false,
     headline: prop.headline };
 }
@@ -233,8 +234,8 @@ export const detail = query({
     const product = await ctx.db.get(prop.productId);
     if (!product) return null;
     const brand = await retainedProductBrand(ctx, product);
-    const links = await relationshipLinks(ctx, prop._id);
-    return { prop, product: { ...product, brand }, links, associatedAccountEvidence: [], startProof: await shownStartProof(ctx, prop, product), previousStatuses: [] };
+    const links = await relationshipLinks(ctx, prop._id, product);
+    return { prop, product: { ...withCurrentName(product), brand }, links, associatedAccountEvidence: [], startProof: await shownStartProof(ctx, prop, product), previousStatuses: [] };
   },
 });
 
@@ -370,14 +371,14 @@ export const exportRelationships = query({
       const events = await ctx.db.query("relationshipEvents").withIndex("by_prop", q => q.eq("propId", prop._id)).take(EXPORT_HISTORY_LIMIT + 1);
       return {
         id: prop._id,
-        product: product ? { name: product.name, slug: product.slug, domain: product.domain } : null,
+        product: product ? { name: withCurrentName(product).name, slug: product.slug, domain: product.domain } : null,
         status: prop.status, level: prop.level, visibility: prop.visibility, goTo: prop.goTo ?? false,
         headline: prop.headline, uses: prop.uses, credit: prop.credit, note: prop.note, confirmedAt: prop.confirmedAt,
         relationshipVersion: prop.relationshipVersion ?? 0, startedAt: prop.startedAt, startedAtSource: prop.startedAtSource,
         supportingUrl: prop.supportingUrl, activityEvidenceId: prop.activityEvidenceId,
         startProof: product ? await shownStartProof(ctx, prop, product) : undefined,
         activity: prop.activity, cost: prop.cost, costVisibility: prop.costVisibility,
-        links: links.slice(0, EXPORT_LINK_LIMIT).map(link => ({ type: link.type, url: link.url, label: link.label, isPrimary: link.isPrimary })),
+        links: links.slice(0, EXPORT_LINK_LIMIT).map(link => product ? currentLink(product.slug, link) : link).map(link => ({ type: link.type, url: link.url, label: link.label, isPrimary: link.isPrimary })),
         linksComplete: links.length <= EXPORT_LINK_LIMIT,
         history: events.slice(0, EXPORT_HISTORY_LIMIT).map(event => ({ version: event.version, recordedAt: event.recordedAt, basis: event.basis, before: event.before, after: event.after })),
         historyComplete: events.length <= EXPORT_HISTORY_LIMIT,

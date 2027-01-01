@@ -8,7 +8,8 @@ import { extractDomain, type ProductIdentity } from "../src/domain/discovery";
 import { sha256 } from "../src/domain/product-knowledge";
 import { isHttpUrl } from "../src/domain/http-url";
 import { normalizeWebsite, resolveTypedCatalogProduct } from "../src/domain/typed-product";
-import { directoryEntry } from "../src/domain/product-directory";
+import { directoryEntry, directoryNamed } from "../src/domain/product-directory";
+import { typedBeforeListed, withCurrentName } from "../src/domain/renamed-products";
 import { isRelationshipConfirmed, RELATIONSHIP_EDIT_FALLBACK, relationshipEditSchema, type RelationshipEdit } from "../src/domain/inventory";
 import { approvePendingDraftImports, relationshipState } from "./inventory";
 import { statusValidator } from "./validators";
@@ -56,18 +57,34 @@ export type ResolvedProduct = Readonly<{
   evidence: boolean;
 }>;
 
+/** The slug of a product only its owner has, made from the name and website they typed. */
+async function ownProductSlug(userId: Id<"users">, name: string, domain: string) {
+  const identityHash = await sha256(JSON.stringify([userId, name.toLowerCase(), domain]));
+  const namePrefix = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 8).replace(/-$/g, "") || "product";
+  return `manual-${namePrefix}-${identityHash.slice(0, 22)}`;
+}
+
+/** The card someone made by typing a renamed product's new name before the list knew it, so adding it again keeps that one. */
+async function typedBefore(ctx: MutationCtx, userId: Id<"users">, slug: string) {
+  for (const typed of typedBeforeListed(slug)) {
+    const ownSlug = await ownProductSlug(userId, typed.name, typed.domain);
+    const product = await ctx.db.query("products").withIndex("by_slug", q => q.eq("slug", ownSlug)).unique();
+    const prop = product && await ctx.db.query("props").withIndex("by_user_product", q => q.eq("userId", userId).eq("productId", product._id)).first();
+    if (prop) return { product, prop };
+  }
+  return null;
+}
+
 /** Today's free-text rules: a catalog name or website, otherwise the owner's own manual- identity. */
 export async function resolveTypedProduct(userId: Id<"users">, name: string, website: string | undefined): Promise<ResolvedProduct> {
   const catalog = resolveTypedCatalogProduct(name, website);
   // A card links to the directory's home page for the product, as a directory pick does; the evidence URL is not shown.
   if (catalog) return { identity: catalog.product, primaryUrl: directoryEntry(catalog.product.slug)?.website ?? catalog.canonicalUrl, evidence: true };
   const domain = website ? extractDomain(website)! : "";
-  const identityHash = await sha256(JSON.stringify([userId, name.toLowerCase(), domain]));
-  const namePrefix = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 8).replace(/-$/g, "") || "product";
   return {
     identity: {
       name,
-      slug: `manual-${namePrefix}-${identityHash.slice(0, 22)}`,
+      slug: await ownProductSlug(userId, name, domain),
       domain,
       // Personal explanations never enter shared presentation metadata.
       description: "",
@@ -94,15 +111,24 @@ export async function intakeRelationship(ctx: MutationCtx, user: Doc<"users">, i
   now: string;
 }): Promise<{ propId: Id<"props">; product: Doc<"products">; outcome: IntakeOutcome }> {
   const { resolved: { identity, primaryUrl, evidence }, edit, note, confirmDraft, operationId, requestJson, now } = input;
+  const earlier = await typedBefore(ctx, user._id, identity.slug);
   let product = await ctx.db.query("products").withIndex("by_slug", q => q.eq("slug", identity.slug)).unique();
-  if (product && (product.domain !== identity.domain || product.name.toLowerCase() !== identity.name.toLowerCase())) {
+  // A listed product can be stored under another of its names, such as the one it had before its maker renamed it.
+  const sameName = product && (product.name.toLowerCase() === identity.name.toLowerCase() || directoryNamed(product.name)?.slug === identity.slug);
+  if (product && (product.domain !== identity.domain || !sameName)) {
     throw userError("The stored product identity conflicts with this product. It needs review before adding.");
   }
   if (!product) {
     const productId = await ctx.db.insert("products", identity);
     product = (await ctx.db.get(productId)) as Doc<"products">;
   }
-  const existing = await ctx.db.query("props").withIndex("by_user_product", q => q.eq("userId", user._id).eq("productId", product._id)).first();
+  product = withCurrentName(product);
+  const listedId = product._id;
+  let existing = await ctx.db.query("props").withIndex("by_user_product", q => q.eq("userId", user._id).eq("productId", listedId)).first();
+  if (!existing && earlier) {
+    existing = earlier.prop;
+    product = earlier.product;
+  }
   if (existing) {
     if (!confirmDraft || !edit || isRelationshipConfirmed(existing)) return { propId: existing._id, product, outcome: "UNCHANGED" };
     const before = relationshipState(existing);

@@ -6,6 +6,7 @@ import { consumeWriteLimit, requireUser } from "./authHelpers";
 import { mailboxCredentialValidator, mailboxProviderValidator, mailboxScanModeValidator, mailboxFailureValidator, mailboxRevocationOutcomeValidator } from "./mailboxTables";
 import { mailboxSearchWindow, MAILBOX_DAILY_INTERVAL_MS, type MailboxScanMode } from "../src/server/mailbox-search";
 import { userError } from "../src/domain/user-error";
+import { withCurrentName } from "../src/domain/renamed-products";
 
 export const MAILBOX_LEASE_MS = 2 * 60 * 1000;
 export function mailboxSourceType(provider: Doc<"mailboxAccounts">["provider"]) {
@@ -351,7 +352,7 @@ export const startFindingStart = internalMutation({
     requireMailboxGeneration(account, args.expectedGeneration);
     await consumeWriteLimit(ctx, owner._id, "findStart");
     // The search has its own pages, so the account's own cursor is no part of it.
-    return { scan: { ...await startLease(ctx, account), cursor: null }, product: { slug: product.slug, name: product.name, domain: product.domain } };
+    return { scan: { ...await startLease(ctx, account), cursor: null }, product: { slug: product.slug, name: withCurrentName(product).name, domain: product.domain } };
   },
 });
 
