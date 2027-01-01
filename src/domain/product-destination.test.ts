@@ -142,3 +142,12 @@ describe("privateCardPrimaryLink", () => {
     })?.url).toBe("https://github.com/synthetic-account");
   });
 });
+
+it("shows the current Notebook default on a private card without editing the saved link", () => {
+  const product = { name: "Gemini Notebook", slug: "notebooklm", domain: "notebook.google.com" };
+  const link = { ...homepage, label: "Open NotebookLM", url: "https://notebooklm.google.com" };
+  expect(privateCardPrimaryLink({ product, links: [link], associatedEvidence: [] })).toEqual({
+    type: "CANONICAL", label: "Open Gemini Notebook", url: "https://notebook.google.com/",
+  });
+  expect(link.label).toBe("Open NotebookLM");
+});

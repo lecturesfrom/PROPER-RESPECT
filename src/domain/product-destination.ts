@@ -1,3 +1,4 @@
+import { currentNotebookLink } from "./notebook-identity.ts";
 import { extractDomain } from "./discovery.ts";
 import { parseLooseHttpUrl } from "./http-url.ts";
 
@@ -96,7 +97,8 @@ export function privateCardPrimaryLink(input: {
   links: DestinationLink[];
   associatedEvidence: AssociatedAccountEvidence[];
 }): DestinationLink | undefined {
-  const selected = input.links.find(link => link.isPrimary);
+  const saved = input.links.find(link => link.isPrimary);
+  const selected = saved && currentNotebookLink(input.product, saved);
   if (selected && !isProductWebsite(selected.url, input.product)) {
     return { type: selected.type, url: selected.url, label: selected.label };
   }

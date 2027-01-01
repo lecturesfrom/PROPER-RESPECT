@@ -1,4 +1,4 @@
-import { directoryEntry } from "./product-directory";
+import { directoryEntry } from "./product-directory.ts";
 
 const notebook = directoryEntry("notebooklm")!;
 type Product = { slug: string; domain: string; name: string; logoUrl?: string };

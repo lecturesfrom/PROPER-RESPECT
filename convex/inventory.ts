@@ -1,4 +1,4 @@
-import { currentNotebookLink, currentNotebookProduct } from "../src/domain/notebook-identity";
+import { currentNotebookProduct } from "../src/domain/notebook-identity";
 import { relationshipLinks } from "./relationshipLinks";
 import { uploadAttributionStatus } from "../src/domain/evidence-upload";
 import { paginationOptsValidator, type PaginationOptions } from "convex/server";
@@ -183,8 +183,8 @@ export const list = query({
       const stored = await ctx.db.get(prop.productId);
       if (!stored) throw new Error("Product unavailable.");
       const product = currentNotebookProduct(stored);
-      const links = (await relationshipLinks(ctx, prop._id)).map(link => currentNotebookLink(product, link));
       const brand = await retainedProductBrand(ctx, product);
+      const links = await relationshipLinks(ctx, prop._id);
       const latestEvent = await ctx.db.query("relationshipEvents").withIndex("by_prop", q => q.eq("propId", prop._id)).order("desc").first();
       const associatedAccountEvidence = includeAccountEvidence === false ? [] : await associatedAccountEvidenceForProp(ctx, user._id, prop._id, product.slug);
       return { prop, product: { ...product, brand }, links, associatedAccountEvidence,
@@ -228,8 +228,8 @@ export const detail = query({
     const stored = await ctx.db.get(prop.productId);
     if (!stored) return null;
     const product = currentNotebookProduct(stored);
-    const links = (await relationshipLinks(ctx, prop._id)).map(link => currentNotebookLink(product, link));
     const brand = await retainedProductBrand(ctx, product);
+    const links = await relationshipLinks(ctx, prop._id);
     return { prop, product: { ...product, brand }, links, associatedAccountEvidence: [], previousStatuses: [] };
   },
 });
