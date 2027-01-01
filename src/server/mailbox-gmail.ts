@@ -60,7 +60,11 @@ function signalFromMessage(value: unknown, expectedId: string, account: string, 
   // resolveProduct also derives unknown domains. A name-only catalog round trip,
   // with canonical-domain equality, excludes those fallback inventions.
   const known = product ? resolveProduct({ ...candidate, url: undefined, vendor: product.name }) : null;
-  if (known && known.domain === product?.domain) return { signal: { ...candidate, vendor: known.name }, messageAt: new Date(timestamp).toISOString() };
+  if (known && known.domain === product?.domain) {
+    // The v1 vendor is part of immutable captures. Resolve today's display name at proposal time.
+    const vendor = known.slug === "notebooklm" ? "NotebookLM" : known.name;
+    return { signal: { ...candidate, vendor }, messageAt: new Date(timestamp).toISOString() };
+  }
   if (!retainUnknown) return { messageAt: new Date(timestamp).toISOString() };
   // An unmatched sender is a private piece of source text, not a canonical
   // product identity. Omit identity hints so ingestion creates no guessed prop.

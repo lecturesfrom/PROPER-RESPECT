@@ -94,3 +94,8 @@ describe("bounded Gmail metadata adapter", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+it("keeps the Gmail metadata v1 vendor stable for retained NotebookLM messages", async () => {
+  const page = await readGmailPage(input, fetchFor({ messages: [{ id: "abc123" }] }, message("abc123", "news@notebooklm.google.com")));
+  expect(page.signals[0]).toMatchObject({ vendor: "NotebookLM", url: "https://notebooklm.google.com" });
+});
