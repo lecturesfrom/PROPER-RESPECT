@@ -103,9 +103,10 @@ jobs:
       - run: npm run typecheck
 
   website-check:
-    # Runs before the backend, so a dead Vercel key stops the release while
-    # nothing has changed yet. The key stays in production-frontend: this job
-    # waits for the same review as the frontend job before it can read it.
+    # Runs before the backend, so a wrong Vercel policy or a dead key stops the
+    # release while nothing has changed yet. Vercel's policy trusts only jobs in
+    # production-frontend, and the saved key is kept there: this job waits for
+    # the same review as the frontend job before it can use either.
     needs: verify
     runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 5
@@ -114,6 +115,8 @@ jobs:
       contents: read
       # The gate script reads the deploy environments' tag rules.
       actions: read
+      # Lets GitHub vouch for this job to Vercel's OIDC policy. It grants nothing else.
+      id-token: write
     environment:
       name: production-frontend
       # Reviewers still apply. It only keeps a check out of the deploy history.
@@ -121,6 +124,8 @@ jobs:
     outputs:
       # Seconds since 1970. The backend job refuses to start a deploy after it.
       good_until: ${{ steps.vercel.outputs.good_until }}
+      # policy or key: the way in to Vercel that this check proved.
+      sign_in: ${{ steps.vercel.outputs.sign_in }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -133,9 +138,10 @@ jobs:
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/release-gate.sh
-      - name: Check the Vercel key and project
+      - name: Check the Vercel sign-in and project
         id: vercel
         env:
+          # Empty once the saved key is gone. Used only if the policy is refused.
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
@@ -220,7 +226,7 @@ jobs:
         run: npx --no-install convex env set DEPLOYED_SHA "$GITHUB_SHA"
 
   frontend:
-    needs: [verify, backend]
+    needs: [verify, website-check, backend]
     runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 20
     # A re-run of this job alone skips verify, so the owner check is repeated
@@ -230,11 +236,14 @@ jobs:
       contents: read
       # The gate script reads the deploy environments' tag rules.
       actions: read
+      # Lets GitHub vouch for this job to Vercel's OIDC policy. It grants nothing else.
+      id-token: write
     environment: production-frontend
     env:
       PUBLIC_HANDLE: ${{ needs.verify.outputs.public_handle }}
     # Only the Vercel steps receive the token and IDs. The CLI reads them from
-    # the environment, so no step passes --token.
+    # the environment, so no step passes --token. Each step signs in for itself
+    # (scripts/vercel-sign-in.sh), so a policy token lasts one step at most.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -256,7 +265,7 @@ jobs:
         # The gate step above has already required the owner's release. The IDs are
         # K02's environment variables, but a missing one falls back to a
         # repository or org variable, so each must equal the project's known
-        # ID, not just be non-empty. The token is checked in the deploy step.
+        # ID, not just be non-empty. Each Vercel step signs in for itself.
         env:
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
@@ -285,16 +294,14 @@ jobs:
         # Builds on Vercel, which holds the production values. vercel pull with
         # build --prebuilt can't work: CLERK_SECRET_KEY is a sensitive variable.
         env:
+          SIGN_IN: ${{ needs.website-check.outputs.sign_in }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
           # The deployment the backend job just deployed, checked by verify.
           CONVEX_URL: https://${{ needs.verify.outputs.convex_deployment }}.convex.cloud
         run: |
-          if [ -z "$VERCEL_TOKEN" ]; then
-            echo "VERCEL_TOKEN is not set on the production-frontend environment. See docs/releases/v0.2.0.md, One-time setup."
-            exit 1
-          fi
+          . scripts/vercel-sign-in.sh
           # Bind this build and its runtime to the checked backend, whatever
           # NEXT_PUBLIC_CONVEX_URL Vercel's project settings hold.
           DEPLOYMENT_URL="$(release-tools/node_modules/.bin/vercel deploy --prod --yes \
@@ -313,15 +320,17 @@ jobs:
         # After an Instant Rollback, new deployments don't take the domain until one is promoted.
         # Reads the aliases from Vercel's API. In v0.2.0 the CLI's inspect command failed here and hid why.
         env:
+          SIGN_IN: ${{ needs.website-check.outputs.sign_in }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
         run: |
+          . scripts/vercel-sign-in.sh
           host="${DEPLOYMENT_URL#https://}"
           status="$(curl -sS -o deployment.json -w '%{http_code}' --max-time 30 \
             -H "Authorization: Bearer $VERCEL_TOKEN" \
             "https://api.vercel.com/v13/deployments/${host}?teamId=${VERCEL_ORG_ID}")" || status="000"
           if [ "$status" != "200" ]; then
-            echo "Vercel's API answered HTTP $status for $host, so the production domain can't be confirmed. Check the token's team scope."
+            echo "Vercel's API answered HTTP $status for $host, so the production domain can't be confirmed. Check that the sign-in can read deployments."
             exit 1
           fi
           # Print only the URL and aliases, never the rest of the deployment record.

@@ -83,7 +83,7 @@ use a `NEXT_PUBLIC_` prefix.
 | `CLERK_FRONTEND_API_URL` | Convex production | No | Clerk issuer used by `convex/auth.config.ts` |
 | `CONNECTOR_ENCRYPTION_KEY` | Convex production | Yes | Encrypts stored connector credentials |
 | `CONVEX_DEPLOY_KEY` | GitHub environment `production-backend` only | Yes | Release workflow's backend deploy; needs `deployment:deploy` and `deployment:env:write`. Before v0.2.0, delete the old key from every Vercel environment ([setup item 6](releases/v0.2.0.md#one-time-setup)); after its backend deploy, revoke it in Convex ([step 7](releases/v0.2.0.md#7-revoke-the-old-deploy-key)) |
-| `VERCEL_TOKEN` | GitHub environment `production-frontend` (secret) | Yes | Release workflow's website check and frontend deploy. It expires: see [when the Vercel key dies](#when-the-vercel-key-dies) |
+| `VERCEL_TOKEN` | GitHub environment `production-frontend` (secret), until the first release [without it](#signing-in-to-vercel) | Yes | Fallback sign-in for the website check and frontend deploy, used only if Vercel refuses the OIDC policy. It expires: see [when the Vercel key dies](#when-the-vercel-key-dies) |
 | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | GitHub environment `production-frontend` (variables) | No | Identify the Vercel team and project for the release workflow |
 | `PUBLIC_CONVEX_URL` | GitHub repository variable | No | Production Convex URL; the release refuses a deploy key for any other deployment, and the receipt witness (R11) reads it |
 | `PUBLIC_HANDLE` | GitHub repository variable | No | Profile path the release smoke test requests (`lecturesfrom`) |
@@ -264,7 +264,8 @@ Vercel key. Each of these now stops a release while production is untouched:
 
 | Could go wrong | Caught by |
 | --- | --- |
-| The Vercel key expired, was revoked, or can't reach the team or project | `website-check` |
+| The Vercel OIDC policy is missing or wrong, and no saved key works | `website-check` |
+| The sign-in can't reach the team or project | `website-check` |
 | The Vercel team or project ID is missing or wrong | `website-check` |
 | Vercel has paused the project, usually over a bill | `website-check` |
 | A rollback left new deployments without `proper-respect.com` | `website-check` |
@@ -272,18 +273,63 @@ Vercel key. Each of these now stops a release while production is untouched:
 | The Convex key is missing, for another deployment, or can't write variables | `backend`, before its deploy |
 
 `website-check` runs `scripts/release-website-check.sh`, which only reads from
-Vercel. It also warns when the key has under 14 days left. A pass counts for a
-day, or until an hour before the key expires; after that `backend` refuses to
-deploy, and **Re-run all jobs** checks again. The key stays in
-`production-frontend`, so the check waits for the same reviewer as the deploy.
+Vercel. A pass counts for a day; after that `backend` refuses to deploy, and
+**Re-run all jobs** checks again. With a saved key it also warns when the key
+has under 14 days left, and a pass ends an hour before the key does. Both ways
+of signing in belong to `production-frontend`, so the check waits for the same
+reviewer as the deploy.
 GitHub asks for a review per job, so that environment asks twice: once for the
 check, once for the deploy.
 
 Still found only during the frontend deploy: a build that fails on Vercel,
 including one missing a variable that only Vercel holds (`npm run deploy:check`
-names it).
+names it), and a policy that can read the project but not deploy it. Only a
+deploy can prove that last one, so give the policy the `deploy` command.
+
+### Signing in to Vercel
+
+Added 2027-01-01. A release signs in to Vercel without a saved key. GitHub
+vouches for the job, and an OIDC policy on the Vercel team swaps that for a
+token that lasts 10 minutes ([Vercel's guide](https://vercel.com/docs/cli/oidc)).
+Nothing is stored, so nothing expires between releases.
+`scripts/vercel-sign-in.sh` does the swap.
+
+Create the policy once. In Vercel, open the `proper-respect` project, then
+Settings, Build and Deployment, OIDC Policies, and add a **Vercel CLI** policy:
+
+| Field | Value |
+| --- | --- |
+| Name | `proper-respect-release` |
+| Provider | Custom provider |
+| Issuer URL | `https://token.actions.githubusercontent.com` |
+| Claim `aud` | `https://github.com/lecturesfrom` |
+| Claim `repository` | `lecturesfrom/PROPER-RESPECT` |
+| Claim `environment` | `production-frontend` |
+| Claim `ref_type` | `tag` |
+| Projects | `proper-respect` only |
+| Commands | `deploy` only |
+| Token lifetime | 10 minutes, the default |
+
+Use the custom provider because every claim must match exactly, and the GitHub
+choice is described only as narrowing to a workflow or a branch. A release runs
+on a tag. A claim can't say `v*`, so the environment does: it accepts only `v*`
+tags, and the release gate stops if that rule is ever gone. Together they mean
+only an approved job, in this repository, on a `v*` tag, can use the policy.
+
+Until the policy has deployed once, keep `VERCEL_TOKEN` where it is. If Vercel
+refuses the policy, the website check warns and uses that key instead, and the
+frontend then uses whichever one the check proved. Once the website check says
+"Signed in to Vercel with the OIDC policy" and that release is live, delete the
+`VERCEL_TOKEN` secret in GitHub and the token in Vercel. From then on a missing
+or wrong policy stops the release before anything deploys.
+
+If the check names the policy, compare it with the table above, then choose
+**Re-run failed jobs**.
 
 ### When the Vercel key dies
+
+Only for a release that still uses the saved key. With
+[the policy](#signing-in-to-vercel) in place there is no key to replace.
 
 1. In Vercel, open Account Settings, Tokens, and create a token scoped to the
    team that owns the project. Pick the longest expiry you accept.

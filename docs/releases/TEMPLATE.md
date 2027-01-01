@@ -33,7 +33,8 @@ every step. Setup (GitHub environments, secrets, `PUBLIC_HANDLE`) is in
 3. **Approve the website check** in the Actions run, under **Review
    deployments** (it shows as `production-frontend`). It reads Vercel and
    changes nothing. If it fails, nothing was deployed: fix what it names, then
-   choose **Re-run failed jobs**.
+   choose **Re-run failed jobs**. Its log says how it
+   [signed in to Vercel](../DEPLOYMENT.md#signing-in-to-vercel).
 4. **Approve `backend`** the same way, and watch it. It deploys Convex and
    records `DEPLOYED_SHA`.
 5. **Run any migration this release lists** (none by default), dry run first,
