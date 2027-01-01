@@ -16,8 +16,10 @@ every step. Setup (GitHub environments, secrets, `PUBLIC_HANDLE`) is in
    release-tools/node_modules/.bin/vercel promote <deployment-url>
    ```
 
-2. **Tag the release** on a commit that is on `main`. Pushing the tag starts
-   the release. While the repository is public, each deploy then waits for
+2. **Publish the waiting draft** from the repository's Releases page
+   ([the release button](../DEPLOYMENT.md#the-release-button)), or tag a commit
+   on `main` by hand with the commands below. Either one creates the tag, and
+   the tag starts the release. While the repository is public, each deploy then waits for
    your approval ([who can release](../DEPLOYMENT.md#who-can-release)).
    If the repository is private, nothing waits: `frontend` starts as soon as
    `backend` passes. A migration that must run between them then needs its
