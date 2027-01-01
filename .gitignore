@@ -17,3 +17,4 @@ playwright-report
 .claude/worktrees
 .claude/telemetry
 .claude/launch.json
+/dist/discovery-*/
