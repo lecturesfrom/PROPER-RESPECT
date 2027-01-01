@@ -9,6 +9,7 @@ import { relationshipLevelSchema, type RelationshipLevel } from "./relationship-
 import { listedUses, productUsesSchema, type ProductUses } from "./product-uses";
 import { handleSchema } from "./handle.ts";
 import { listedCredit, propsCreditSchema, type PropsCredit } from "./props-credit.ts";
+import { startProofSchema, type StartProof } from "./start-proof.ts";
 
 export { handleSchema };
 
@@ -170,6 +171,8 @@ export const publicProfileSchema = z.object({
       credit: propsCreditSchema.optional().catch(undefined),
       note: z.string(),
       startedAt: z.iso.date().optional(),
+      // What backs the start date. One this reader can't accept is dropped, not a reason to refuse the page.
+      startProof: startProofSchema.optional().catch(undefined),
       activity: activityModuleSchema.optional(),
       measurements: z.array(publicMeasurementSchema).max(24).optional(),
       cost: costSchema.optional(),
@@ -215,6 +218,7 @@ export type CuratedProp = {
   credit?: PropsCredit;
   note: string;
   startedAt?: string;
+  startProof?: StartProof;
   activity?: ActivityModule;
   measurements?: PublicMeasurement[];
   retainedMeasurements?: readonly Measurement[];
@@ -248,6 +252,7 @@ export function projectPublicProfile(input: {
         credit: listedCredit(prop.credit),
         note: prop.note,
         startedAt: prop.startedAt,
+        startProof: prop.startProof,
         activity: withHttpArtifacts(prop.activity),
         measurements: prop.retainedMeasurements
           ? projectPublishedMeasurements(prop.visibility, prop.retainedMeasurements, prop.publishedMeasurementIds ?? [])

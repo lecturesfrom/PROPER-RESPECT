@@ -472,7 +472,8 @@ retaining prior evidence and owner choices. A completed incremental window
 advances its high-water mark; partial coverage remains labeled partial.
 
 Known sender-domain matches create private candidates with no signup, payment,
-or usage observations. Sender headers are unverified. Unknown senders are
+or usage observations. Sender headers are unverified there; only the search for a
+tool's first bill checks Gmail's own sender result. Unknown senders are
 retained privately for review without assigning a guessed product. Empty
 pages create no candidates. Originals, private review, and public
 publication stay separate. Confirm or correct candidates before any explicit

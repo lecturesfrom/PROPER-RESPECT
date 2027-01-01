@@ -13,6 +13,7 @@
 .editor input:not([type="checkbox"]), .editor select, .editor textarea, .intake input, .extraFields input, .extraFields select { width: 100%; min-width: 0; box-sizing: border-box; padding: .85rem; border: 1px solid var(--control-line); border-radius: 0; font: inherit; font-weight: 400; color: var(--ink); background: var(--panel); }
 .editor textarea { resize: vertical; line-height: 1.6; }
 .editor .toggle { display: flex; align-items: center; gap: .75rem; font-weight: 400; }
+.useChoices .toggle { min-height: 44px; }
 .toggle input { width: 20px; height: 20px; flex-shrink: 0; }
 .uses, .credit { margin-block: 1rem; }
 .editor :is(.uses, .credit) legend { font-weight: 600; line-height: 1.5; }

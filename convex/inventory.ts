@@ -11,8 +11,9 @@ import { productUsesValidator, propsCreditValidator, relationshipLevelValidator,
 import { isRelationshipConfirmed, NEVER_USED_KEPT, RELATIONSHIP_EDIT_FALLBACK, relationshipEditSchema } from "../src/domain/inventory";
 import { normalizeUses } from "../src/domain/product-uses";
 import { normalizeCredit } from "../src/domain/props-credit";
-import { associatedAccountEvidenceForProp, rankAccountEvidence } from "./associatedAccountEvidence";
+import { associatedAccountEvidenceForProp, rankAccountEvidence, shownStartProof, startProofForProp } from "./associatedAccountEvidence";
 import { privateCardPrimaryLink } from "../src/domain/product-destination";
+import { publishedStartProof } from "../src/domain/start-evidence";
 import type { RankedAccountEvidence } from "../src/domain/account-evidence";
 import { parseOrUserError, userError } from "../src/domain/user-error";
 import { removedReceipt } from "./manualProducts";
@@ -75,13 +76,16 @@ export const save = mutation({
     startedAt: v.optional(v.string()), supportingUrl: v.optional(v.string()),
     activityEvidenceId: v.optional(v.id("rawEvidence")),
     clearActivity: v.optional(v.boolean()),
+    // Whether the card shows the proof of when they started that startProof found. Left out, it stays as it was.
+    showStartProof: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const { user, prop } = await ownedProp(ctx, args.propId);
     if (!args.operationId.trim() || args.operationId.length > 128 || !Number.isSafeInteger(args.expectedVersion) || args.expectedVersion < 0) throw new Error("Invalid save operation.");
     if (args.clearActivity && args.activityEvidenceId) throw userError("Choose a supporting snapshot or remove it, not both.");
     const edit = parseOrUserError(relationshipEditSchema, args, RELATIONSHIP_EDIT_FALLBACK);
-    const requestJson = JSON.stringify({ ...edit, expectedVersion: args.expectedVersion, activityEvidenceId: args.activityEvidenceId, ...(args.clearActivity ? { clearActivity: true } : {}) });
+    const requestJson = JSON.stringify({ ...edit, expectedVersion: args.expectedVersion, activityEvidenceId: args.activityEvidenceId, ...(args.clearActivity ? { clearActivity: true } : {}),
+      ...(args.showStartProof === undefined ? {} : { showStartProof: args.showStartProof }) });
     const previous = await ctx.db.query("relationshipEvents")
       .withIndex("by_prop_operation", q => q.eq("propId", prop._id).eq("operationId", args.operationId)).unique();
     if (previous) {
@@ -101,6 +105,10 @@ export const save = mutation({
       if (!raw || raw.userId !== user._id || raw.deletedAt || !proof || !raw.suggestedActivity) throw userError("Supporting activity unavailable.");
       activity = raw.suggestedActivity;
     }
+    // Read from the originals here, never taken from the caller, so nobody can send a proof they don't have.
+    const proof = args.showStartProof && product ? await startProofForProp(ctx, prop, product) : null;
+    if (args.showStartProof && !proof) throw userError("There is no bill or sign up on file for this tool yet, so its card can't show one.");
+    const startProofEvidenceIds = args.showStartProof === undefined ? prop.startProofEvidenceIds : proof?.evidenceIds as Id<"rawEvidence">[] | undefined;
     const now = new Date().toISOString();
     const version = (prop.relationshipVersion ?? 0) + 1;
     const activityEvidenceId = args.clearActivity ? undefined : args.activityEvidenceId ?? prop.activityEvidenceId;
@@ -111,7 +119,7 @@ export const save = mutation({
     });
     await ctx.db.patch(prop._id, {
       // A save without a level clears the old one, so it can't outlive the status it implied.
-      ...edit, level: edit.level, uses: uses.uses, credit: credit.credit, activity, activityEvidenceId, relationshipVersion: version,
+      ...edit, level: edit.level, uses: uses.uses, credit: credit.credit, activity, activityEvidenceId, startProofEvidenceIds, relationshipVersion: version,
       startedAt: edit.startedAt, supportingUrl: edit.supportingUrl,
       startedAtSource: edit.startedAt ? (edit.startedAt === prop.startedAt ? prop.startedAtSource ?? "USER_CONFIRMED" : "USER_CONFIRMED") : undefined,
       confirmedAt: prop.confirmedAt ?? now,
@@ -185,7 +193,7 @@ export const list = query({
       const links = await relationshipLinks(ctx, prop._id);
       const latestEvent = await ctx.db.query("relationshipEvents").withIndex("by_prop", q => q.eq("propId", prop._id)).order("desc").first();
       const associatedAccountEvidence = includeAccountEvidence === false ? [] : await associatedAccountEvidenceForProp(ctx, user._id, prop._id, product.slug);
-      return { prop, product: { ...product, brand }, links, associatedAccountEvidence,
+      return { prop, product: { ...product, brand }, links, associatedAccountEvidence, startProof: await shownStartProof(ctx, prop, product),
         // Only the immediately preceding decision is needed by the History view.
         // Full append-only history is read separately when the card is opened.
         previousStatuses: latestEvent?.before.confirmed ? [latestEvent.before.status] : [],
@@ -226,7 +234,18 @@ export const detail = query({
     if (!product) return null;
     const brand = await retainedProductBrand(ctx, product);
     const links = await relationshipLinks(ctx, prop._id);
-    return { prop, product: { ...product, brand }, links, associatedAccountEvidence: [], previousStatuses: [] };
+    return { prop, product: { ...product, brand }, links, associatedAccountEvidence: [], startProof: await shownStartProof(ctx, prop, product), previousStatuses: [] };
+  },
+});
+
+/** Proof of when the owner started this tool, found in what is attached to it, and whether its card shows it. */
+export const startProof = query({
+  args: { propId: v.id("props") },
+  handler: async (ctx, { propId }) => {
+    const { prop } = await ownedProp(ctx, propId);
+    const product = await ctx.db.get(prop.productId);
+    const summary = product ? await startProofForProp(ctx, prop, product) : null;
+    return { found: summary ? { proof: publishedStartProof(summary), startedBy: summary.startedBy } : null, shown: Boolean(prop.startProofEvidenceIds?.length) };
   },
 });
 
@@ -356,6 +375,7 @@ export const exportRelationships = query({
         headline: prop.headline, uses: prop.uses, credit: prop.credit, note: prop.note, confirmedAt: prop.confirmedAt,
         relationshipVersion: prop.relationshipVersion ?? 0, startedAt: prop.startedAt, startedAtSource: prop.startedAtSource,
         supportingUrl: prop.supportingUrl, activityEvidenceId: prop.activityEvidenceId,
+        startProof: product ? await shownStartProof(ctx, prop, product) : undefined,
         activity: prop.activity, cost: prop.cost, costVisibility: prop.costVisibility,
         links: links.slice(0, EXPORT_LINK_LIMIT).map(link => ({ type: link.type, url: link.url, label: link.label, isPrimary: link.isPrimary })),
         linksComplete: links.length <= EXPORT_LINK_LIMIT,

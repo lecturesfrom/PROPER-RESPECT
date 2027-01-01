@@ -11,6 +11,7 @@ import { productUseLabels } from "./product-uses.ts";
 import { creditHref, creditText, listedCredit } from "./props-credit.ts";
 import { activityHeadline, linkedWorksCount } from "./activity-headline.ts";
 import { byDate } from "./chart-bars.ts";
+import { startProofLines } from "./start-proof.ts";
 
 type VisibleMetric = Readonly<{ label: string; displayValue: string; unit?: string }>;
 type VisibleDay = Readonly<{ date: string; count: number }>;
@@ -52,6 +53,8 @@ export type VisiblePublicProfile = Readonly<{
     note: string;
     startedAt?: string;
     startDateNote?: string;
+    // The proof of that start the card shows, in its own words.
+    startProof?: readonly string[];
     activity?: VisibleActivity;
     measurements?: readonly PublicMeasurement[];
     cost?: Readonly<{
@@ -156,6 +159,7 @@ export function projectVisiblePublicProfile(profile: PublicProfile): VisiblePubl
       ...visibleCredit(card),
       note: ownerLine(card.note, card.product.name),
       ...(card.startedAt ? { startedAt: card.startedAt } : { startDateNote: "Start date not supplied" }),
+      ...(card.startProof ? { startProof: startProofLines(card.startProof) } : {}),
       ...(card.activity ? { activity: visibleActivity(card.activity) } : {}),
       ...(card.measurements?.length ? { measurements: card.measurements.map(row => publicMeasurementSchema.parse(row)) } : {}),
       ...(card.cost ? { cost: {

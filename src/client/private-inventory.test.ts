@@ -10,7 +10,7 @@ const item: InventoryData["cards"][number] = {
   prop: { _id: "test-prop" as Id<"props">, _creationTime: 1, productId: "test-product" as Id<"products">, userId: "test-owner" as Id<"users">,
     visibility: "DRAFT", status: "TESTING", headline: "Proposed relationship", note: "Proposed from a capture, not an owner explanation." },
   product: { _id: "test-product" as Id<"products">, _creationTime: 1, name: "Example product", slug: "example", domain: "", description: "", brand: undefined },
-  links: [], previousStatuses: [], associatedAccountEvidence: [],
+  links: [], previousStatuses: [], associatedAccountEvidence: [], startProof: undefined,
 };
 const testimony: InventoryEvidence[number] = {
   id: "test-evidence" as Id<"rawEvidence">, capturedAt: "2026-09-18T12:00:00.000Z", sourceType: "MANUAL", sourceLabel: "Recorded owner answer",

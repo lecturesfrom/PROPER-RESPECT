@@ -110,6 +110,7 @@ export const trustDocuments: Readonly<Record<TrustSlug, TrustDocument>> = {
         heading: "Connected sources",
         paragraphs: [
           "Connecting Gmail grants read-only Gmail access, a broader permission than the metadata the current reader requests. The reader requests message identifiers, timestamps and the From, Subject and Date headers. It does not request message bodies or attachments. These headers can contain personal information, and unmatched headers can be retained as private evidence.",
+          "If you ask it to find when you started a tool, it searches that mailbox for the tool's bills and sign up emails, reads the same headers and Gmail's own check that the sender is real, and keeps at most three of them with that tool as private evidence. Each search runs only when you press for it.",
           "New and reconnected mailboxes start with scheduled maintenance disabled. The collection provides controls for supported reads and maintenance. Saved mailbox credentials are encrypted by the application; this does not mean all stored evidence is end-to-end encrypted.",
           "Supported activity connections can retain snapshots and their measurement periods. For example, the GitHub connection requests account information and a contribution calendar for a one-year period. A snapshot does not establish complete usage, every repository or all work performed.",
           "Proper Respect's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
@@ -120,6 +121,7 @@ export const trustDocuments: Readonly<Record<TrustSlug, TrustDocument>> = {
         heading: "What becomes public",
         paragraphs: [
           "Saving a collection and publishing it are separate actions. You select saved cards and details, review an exact preview, then approve publication. Visitors and browser agents can read the resulting public profile without signing in. Raw mailbox evidence and credentials are not part of that public profile.",
+          "You can choose to show proof of when you started a tool. Its card then says what kind of proof it is, a bill, a sign up email or your GitHub account, and the month. It never shows the email, its subject, its sender, the amount or your address, and you can take it off again.",
           "While \"List my page in search\" is on, people can also find your page in search, on the page of each tool you share and at the foot of pages with some of the same tools. Those places show your name, handle and tools, how you use each one and the line on its card. They never show your notes, prices or private cards. The switch is beside the preview when you share, and turning it off removes your page from all of them at once.",
           publicProfileFacts.publishedAmount,
           publicProfileFacts.credit,

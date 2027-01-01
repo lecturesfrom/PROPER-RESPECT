@@ -40,6 +40,7 @@ const WRITE_LIMITS: Record<LimitedOperation, { limit: number; label: string }> =
   beginUpload: { limit: 30, label: "upload attempts" },
   publishSelected: { limit: 20, label: "publication changes" },
   connectGithub: { limit: 10, label: "GitHub connection attempts" },
+  findStart: { limit: 60, label: "mailbox searches" },
   saveStack: { limit: 150, label: "saved products" },
 };
 const HOUR_MS = 60 * 60 * 1000;
