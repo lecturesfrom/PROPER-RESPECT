@@ -163,8 +163,29 @@ test("release secrets reach only the steps that run the CLI they authenticate", 
   assert.equal(vercel.length, 2);
   // The deploy runs the pinned CLI; the domain check reads Vercel's API directly and sends the token nowhere else.
   assert.match(vercel[0], /release-tools\/node_modules\/\.bin\/vercel deploy/);
-  assert.ok(vercel[0].indexOf('-z "$VERCEL_TOKEN"') < vercel[0].indexOf("vercel deploy"));
+  // Each signs in first, the way the website check proved.
+  for (const [step, use] of [[vercel[0], "/vercel deploy"], [vercel[1], "curl "]]) {
+    const signIn = step.indexOf("\n          . scripts/vercel-sign-in.sh\n");
+    assert.ok(signIn > 0 && signIn < step.indexOf(use), use);
+    assert.match(step, /\n          SIGN_IN: \$\{\{ needs\.website-check\.outputs\.sign_in \}\}\n/);
+  }
   assert.deepEqual([...vercel[1].matchAll(/https:\/\/[a-z][^\s"'?]*/g)].map(m => m[0]), ["https://api.vercel.com/v13/deployments/${host}"]);
+});
+
+test("only the two production-frontend jobs can ask GitHub to vouch for them, and only to Vercel", () => {
+  for (const name of releaseJobs) {
+    const trusted = ["website-check", "frontend"].includes(name);
+    assert.equal(/\n      id-token: write\n/.test(releaseJob(name)), trusted, name);
+    if (trusted) assert.match(releaseJob(name), /\n    environment:(?: production-frontend|\n      name: production-frontend)\n/, name);
+  }
+  // Not workflow-wide either: that would reach the backend job's installs.
+  assert.doesNotMatch(releaseWorkflow().slice(0, releaseWorkflow().indexOf("\njobs:")), /id-token/);
+  assert.match(releaseJob("frontend"), /\n    needs: \[verify, website-check, backend\]\n/);
+  const script = readFileSync("scripts/vercel-sign-in.sh", "utf8").replace(/^ *#.*$/gm, "");
+  assert.deepEqual([...script.matchAll(/https:\/\/[a-z][^\s"'?]*/g)].map(m => m[0]), ["https://api.vercel.com/login/oauth/token"]);
+  // Any step in those jobs could ask, so none may run a package's install scripts.
+  assert.doesNotMatch(releaseJob("website-check"), /npm /);
+  for (const [install] of releaseJob("frontend").matchAll(/run: npm .*/g)) assert.match(install, /--ignore-scripts/);
 });
 
 test("the production-domain check reads the deployment's aliases and says why it fails", () => {
@@ -289,72 +310,168 @@ test("nothing deploys until the website check and the backend key have passed", 
 
 const VERCEL_TEAM = "team_MfB5K2Npy5oy5SFJ2g9nbL5W";
 const VERCEL_PROJECT = "prj_yxsUnnPW0ka8mkFr7l66eUSzJgT8";
-// Runs scripts/release-website-check.sh with a stub curl. Each answer is [status, body].
-function runWebsiteCheck({ project = {}, token = [200, { token: {} }], env = {} } = {}) {
-  const bin = mkdtempSync(join(tmpdir(), "website-check-"));
+// A curl that answers Vercel's and GitHub's APIs from `answers`. Each is [status, body].
+// It refuses a request that carries the wrong token.
+function stubVercel(bin, { policy, project = {}, team = [200, { id: VERCEL_TEAM }], token = [200, { token: {} }] }) {
   const answers = {
     [`v9/projects/${VERCEL_PROJECT}?teamId=${VERCEL_TEAM}`]: Array.isArray(project) ? project : [200, { id: VERCEL_PROJECT, private: "account-detail", ...project }],
+    [`teams/${VERCEL_TEAM}`]: team,
     "v5/user/tokens/current": token,
+    "login/oauth/token": policy,
   };
   writeFileSync(join(bin, "answers.json"), JSON.stringify(answers));
   writeFileSync(join(bin, "curl"), `#!/usr/bin/env node
-const { readFileSync, writeFileSync } = require("node:fs");
+const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
 const args = process.argv.slice(2);
-if (!args.includes("Authorization: Bearer secret-key")) process.exit(2);
-const [status, body] = JSON.parse(readFileSync(${JSON.stringify(join(bin, "answers.json"))}, "utf8"))[args.at(-1).split("https://api.vercel.com/")[1]];
+const url = args.at(-1);
+if (url === "https://github.example/id") {
+  if (!readFileSync(0, "utf8").includes('"Authorization: bearer request-secret"')) process.exit(2);
+  process.stdout.write(JSON.stringify({ value: "github-secret" }));
+  process.exit(0);
+}
+const path = url.split("https://api.vercel.com/")[1];
+if (path === undefined) process.exit(3);
+const [status, body] = JSON.parse(readFileSync(${JSON.stringify(join(bin, "answers.json"))}, "utf8"))[path];
+const text = typeof body === "string" ? body : JSON.stringify(body ?? "");
+if (path === "login/oauth/token") {
+  if (readFileSync(0, "utf8") !== "github-secret" || !args.includes("team_id_or_slug=${VERCEL_TEAM}")) process.exit(2);
+  process.stdout.write(text + "\\n" + (status === 0 ? "000" : status));
+  process.exit(status === 0 ? 7 : 0);
+}
+const bearer = args.find(arg => arg.startsWith("Authorization: Bearer "))?.slice(22);
+if (!["saved-secret", "policy-secret"].includes(bearer)) process.exit(2);
+appendFileSync(${JSON.stringify(join(bin, "used"))}, bearer + " " + path.split("?")[0] + "\\n");
 if (status === 0) { process.stdout.write("000"); process.exit(7); }
-writeFileSync(args[args.indexOf("--output") + 1], typeof body === "string" ? body : JSON.stringify(body));
+writeFileSync(args[args.indexOf("--output") + 1], text);
 process.stdout.write(String(status));
 `, { mode: 0o755 });
+}
+const githubIdentity = { ACTIONS_ID_TOKEN_REQUEST_URL: "https://github.example/id", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-secret" };
+const POLICY_WORKS = [200, { access_token: "policy-secret", expires_in: 1800 }];
+const POLICY_REFUSES = [400, { error: "invalid_grant", error_description: "Not authorized." }];
+// GitHub hides what add-mask names, so only other lines count as shown.
+const shown = output => output.replace(/^::add-mask::.*\n/gm, "");
+
+// Runs scripts/release-website-check.sh. The policy works and no key is saved unless a test says otherwise.
+function runWebsiteCheck({ policy = POLICY_WORKS, savedKey = "", env = {}, ...vercel } = {}) {
+  const bin = mkdtempSync(join(tmpdir(), "website-check-"));
+  stubVercel(bin, { policy, ...vercel });
   const result = spawnSync("bash", ["scripts/release-website-check.sh"], {
     encoding: "utf8",
-    env: { PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmpdir(), VERCEL_TOKEN: "secret-key", VERCEL_ORG_ID: VERCEL_TEAM, VERCEL_PROJECT_ID: VERCEL_PROJECT, GITHUB_OUTPUT: join(bin, "output"), ...env },
+    env: { PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmpdir(), ...githubIdentity, VERCEL_TOKEN: savedKey, VERCEL_ORG_ID: VERCEL_TEAM, VERCEL_PROJECT_ID: VERCEL_PROJECT, GITHUB_OUTPUT: join(bin, "output"), ...env },
   });
-  const written = existsSync(join(bin, "output")) ? readFileSync(join(bin, "output"), "utf8") : "";
+  const read = name => existsSync(join(bin, name)) ? readFileSync(join(bin, name), "utf8") : "";
+  const written = read("output");
+  const used = [...new Set(read("used").split("\n").filter(Boolean).map(line => line.split(" ")[0]))];
   rmSync(bin, { recursive: true, force: true });
-  const output = result.stdout + result.stderr;
-  assert.doesNotMatch(output + written, /secret-key|account-detail/);
-  // Only a pass says how long it counts.
-  const goodUntil = /^good_until=(\d+)\n$/.exec(written)?.[1];
+  const output = shown(result.stdout + result.stderr);
+  assert.doesNotMatch(output + written, /-secret|account-detail/);
+  // Only a pass says how long it counts and which way in it proved.
+  const [, goodUntil, signIn] = /^good_until=(\d+)\nsign_in=(policy|key)\n$/.exec(written) ?? [];
   assert.equal(goodUntil !== undefined, result.status === 0);
-  return { status: result.status, output, hours: goodUntil && Math.round((goodUntil - Date.now() / 1000) / 360) / 10 };
+  // It never mixes the two: what it proved is what it used.
+  if (signIn) assert.deepEqual(used, [signIn === "policy" ? "policy-secret" : "saved-secret"]);
+  return { status: result.status, output, signIn, hours: goodUntil && Math.round((goodUntil - Date.now() / 1000) / 360) / 10 };
 }
+// The saved key, for a release that runs before the policy exists.
+const withKey = input => runWebsiteCheck({ policy: POLICY_REFUSES, savedKey: "saved-secret", ...input });
 const inDays = days => [200, { token: { expiresAt: Date.now() + days * 86_400_000 } }];
 
-test("the website check passes when Vercel can take the deploy", () => {
-  const ready = { status: 0, output: "Vercel is ready for the website deploy.\n", hours: 24 };
+test("the website check signs in with the OIDC policy and needs no saved key", () => {
+  const ready = { status: 0, output: "Signed in to Vercel with the OIDC policy. No saved key was used.\nVercel is ready for the website deploy.\n", signIn: "policy", hours: 24 };
   assert.deepEqual(runWebsiteCheck(), ready);
-  assert.deepEqual(runWebsiteCheck({ project: { paused: false, autoAssignCustomDomains: true }, token: inDays(60) }), ready);
+  assert.deepEqual(runWebsiteCheck({ project: { paused: false, autoAssignCustomDomains: true } }), ready);
+  // A saved key that is still there, even a dead one, changes nothing.
+  assert.deepEqual(runWebsiteCheck({ savedKey: "saved-secret", token: inDays(-1) }), ready);
+});
+
+test("the website check warns when the policy's token could run out during a slow deploy", () => {
+  const lasting = expires_in => runWebsiteCheck({ policy: [200, { access_token: "policy-secret", expires_in }] });
+  const short = lasting(600);
+  assert.equal(short.status, 0);
+  assert.match(short.output, /::warning::The OIDC policy's token lasts 10 minutes, and a slow deploy can take 20\./);
+  // The limit it compares with is the frontend job's own.
+  assert.match(releaseJob("frontend"), /\n    timeout-minutes: 20\n/);
+  for (const enough of [1200, 3600, undefined, "soon"]) assert.doesNotMatch(lasting(enough).output, /::warning::/, String(enough));
+});
+
+test("the website check uses the saved key only while the policy is refused, and says so", () => {
+  const result = withKey();
+  assert.equal(result.status, 0);
+  assert.equal(result.signIn, "key");
+  assert.match(result.output, /^::warning::Vercel refused the OIDC policy \(HTTP 400, Not authorized\.\), so this release uses the saved VERCEL_TOKEN\./);
+  assert.match(withKey({ env: { ACTIONS_ID_TOKEN_REQUEST_URL: "" } }).output, /^::warning::GitHub gave this job no identity token, so/);
 });
 
 test("the website check stops, with a reason, on everything that would fail the deploy later", () => {
-  for (const [input, reason] of [
-    [{ env: { VERCEL_TOKEN: "" } }, /VERCEL_TOKEN is not set/],
-    [{ env: { VERCEL_ORG_ID: "team_other" } }, /VERCEL_ORG_ID must be/],
-    [{ env: { VERCEL_PROJECT_ID: "" } }, /VERCEL_PROJECT_ID must be/],
-    [{ project: [403, { error: { code: "forbidden", invalidToken: true } }] }, /Vercel refused VERCEL_TOKEN \(HTTP 403\)/],
-    [{ project: [401, {}] }, /Vercel refused VERCEL_TOKEN \(HTTP 401\)/],
-    [{ project: [404, {}] }, /shows it no proper-respect project/],
-    [{ project: [500, {}] }, /answered HTTP 500/],
-    [{ project: [0] }, /answered HTTP 000/],
-    [{ project: [200, "<html>"] }, /doesn't describe the proper-respect project/],
-    [{ project: { id: "prj_other" } }, /doesn't describe the proper-respect project/],
-    [{ project: { paused: true } }, /has paused the proper-respect project/],
-    [{ project: { autoAssignCustomDomains: false } }, /don't take proper-respect\.com/],
-    [{ token: inDays(0.5 / 24) }, /expires within the hour/],
-    [{ token: inDays(-1) }, /expires within the hour/],
-  ]) {
-    const result = runWebsiteCheck(input);
+  const stops = (result, input, reason) => {
     assert.equal(result.status, 1, JSON.stringify(input));
     assert.match(result.output, reason);
     assert.match(result.output, /::error::[^\n]* Nothing was deployed\.\n/);
+  };
+  // A missing or wrong policy, with no saved key left.
+  for (const [input, reason] of [
+    [{ policy: POLICY_REFUSES }, /refused the OIDC policy \(HTTP 400, Not authorized\.\), and no VERCEL_TOKEN is saved/],
+    [{ policy: [400, { error: { message: "Multiple OIDC policies matched.\n::error::x" } }] }, /\(HTTP 400, Multiple OIDC policies matched\.errorx\)/],
+    [{ policy: [200, {}] }, /refused the OIDC policy \(HTTP 200\)/],
+    [{ policy: [200, "<html>"] }, /refused the OIDC policy \(HTTP 200\)/],
+    [{ policy: [0] }, /refused the OIDC policy \(HTTP 000\)/],
+    [{ env: { ACTIONS_ID_TOKEN_REQUEST_URL: "" } }, /gave this job no identity token, and no VERCEL_TOKEN is saved/],
+  ]) stops(runWebsiteCheck(input), input, reason);
+  // A policy for another project, or without the deploy command, stops even beside a good key.
+  for (const savedKey of ["", "saved-secret"]) {
+    stops(runWebsiteCheck({ savedKey, project: [403, {}] }), savedKey, /The OIDC policy signs in, but can't read the proper-respect project \(HTTP 403\)/);
+    stops(runWebsiteCheck({ savedKey, team: [403, {}] }), savedKey, /accepts the OIDC policy, but won't let it read the team \(HTTP 403\)/);
   }
+  // The saved key's own ways to fail.
+  for (const [input, reason] of [
+    [{ project: [403, { error: { code: "forbidden", invalidToken: true } }] }, /Vercel refused VERCEL_TOKEN \(HTTP 403\)/],
+    [{ project: [401, {}] }, /Vercel refused VERCEL_TOKEN \(HTTP 401\)/],
+    [{ team: [403, {}] }, /accepts VERCEL_TOKEN, but won't let it read the team/],
+    [{ token: inDays(0.5 / 24) }, /expires within the hour/],
+    [{ token: inDays(-1) }, /expires within the hour/],
+  ]) stops(withKey(input), input, reason);
+  // The same whichever way it signed in.
+  for (const run of [runWebsiteCheck, withKey]) {
+    for (const [input, reason] of [
+      [{ env: { VERCEL_ORG_ID: "team_other" } }, /VERCEL_ORG_ID must be/],
+      [{ env: { VERCEL_PROJECT_ID: "" } }, /VERCEL_PROJECT_ID must be/],
+      [{ project: [404, {}] }, /shows it no proper-respect project/],
+      [{ project: [500, {}] }, /answered HTTP 500/],
+      [{ project: [0] }, /answered HTTP 000/],
+      [{ project: [200, "<html>"] }, /doesn't describe the proper-respect project/],
+      [{ project: { id: "prj_other" } }, /doesn't describe the proper-respect project/],
+      [{ project: { paused: true } }, /has paused the proper-respect project/],
+      [{ project: { autoAssignCustomDomains: false } }, /don't take proper-respect\.com/],
+    ]) stops(run(input), input, reason);
+  }
+});
+
+test("the frontend signs in only the way the website check proved", () => {
+  const signIn = ({ way, policy = POLICY_WORKS, savedKey = "saved-secret" }) => {
+    const bin = mkdtempSync(join(tmpdir(), "sign-in-"));
+    stubVercel(bin, { policy });
+    const result = spawnSync("bash", ["-e", "-c", '. scripts/vercel-sign-in.sh\necho "way=$SIGN_IN token=$VERCEL_TOKEN"'], {
+      encoding: "utf8",
+      env: { PATH: `${bin}:${process.env.PATH}`, ...githubIdentity, SIGN_IN: way, VERCEL_TOKEN: savedKey, VERCEL_ORG_ID: VERCEL_TEAM },
+    });
+    rmSync(bin, { recursive: true, force: true });
+    return [result.status, /^way=.*$/m.exec(result.stdout)?.[0]];
+  };
+  assert.deepEqual(signIn({ way: "policy" }), [0, "way=policy token=policy-secret"]);
+  assert.deepEqual(signIn({ way: "key" }), [0, "way=key token=saved-secret"]);
+  // The check never tried the key, so a refused policy stops here too.
+  assert.deepEqual(signIn({ way: "policy", policy: POLICY_REFUSES }), [1, undefined]);
+  assert.deepEqual(signIn({ way: "key", savedKey: "" }), [1, undefined]);
+  assert.deepEqual(signIn({ way: "other" }), [1, undefined]);
 });
 
 test("a website check counts for a day, or until an hour before the key expires", () => {
   // The backend can wait for its approval while the key runs out.
-  assert.equal(runWebsiteCheck({ token: inDays(5 / 24) }).hours, 4);
-  assert.equal(runWebsiteCheck({ token: inDays(5) }).hours, 24);
+  assert.equal(withKey({ token: inDays(5 / 24) }).hours, 4);
+  assert.equal(withKey({ token: inDays(5) }).hours, 24);
+  // A policy has no expiry of its own.
+  assert.equal(runWebsiteCheck({ token: inDays(5 / 24) }).hours, 24);
   const backend = releaseJob("backend");
   assert.match(releaseJob("website-check"), /good_until: \$\{\{ steps\.vercel\.outputs\.good_until \}\}/);
   assert.match(backend, /GOOD_UNTIL: \$\{\{ needs\.website-check\.outputs\.good_until \}\}/);
@@ -368,13 +485,14 @@ test("a website check counts for a day, or until an hour before the key expires"
 });
 
 test("the website check warns before the key expires, while it can still release", () => {
-  const soon = runWebsiteCheck({ token: inDays(5.5) });
+  const soon = withKey({ token: inDays(5.5) });
   assert.equal(soon.status, 0);
   assert.match(soon.output, /::warning::VERCEL_TOKEN stops working in 5 days\./);
   // A key with no expiry, or one Vercel won't describe, is no reason to warn.
   for (const token of [[200, { token: { expiresAt: null } }], [403, {}], [200, "<html>"], [0]]) {
-    const result = runWebsiteCheck({ token });
-    assert.deepEqual(result, { status: 0, output: "Vercel is ready for the website deploy.\n", hours: 24 }, JSON.stringify(token));
+    const result = withKey({ token });
+    assert.deepEqual([result.status, result.hours], [0, 24], JSON.stringify(token));
+    assert.doesNotMatch(result.output, /stops working/);
   }
 });
 
