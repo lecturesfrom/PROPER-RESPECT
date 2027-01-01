@@ -1,6 +1,6 @@
 # Deployment runbook
 
-Updated: 2026-11-24. Releases ship `main` at a `v*` tag the owner pushes,
+Updated: 2026-12-31. Releases ship `main` at a `v*` tag the owner pushes,
 through `.github/workflows/release.yml`: the Convex backend first, then the
 Vercel frontend. The owner approves each of the two deploys in the Actions
 run ([who can release](#who-can-release)). The first
@@ -223,11 +223,37 @@ credential values.
 ## Release a tagged version
 
 Follow [the release template](releases/TEMPLATE.md), or
-[v0.2.0](releases/v0.2.0.md) for the first release. In short: the owner pushes a
-`v*` tag on `main`, the workflow deploys `backend` then `frontend`, then the
+[v0.2.0](releases/v0.2.0.md) for the first release. In short: the owner
+[publishes the waiting draft](#the-release-button), or pushes a `v*` tag on
+`main` by hand; the workflow deploys `backend` then `frontend`, then the
 owner verifies. The workflow refuses a tag that is not on `main`, and the
 frontend job fails unless `proper-respect.com` is an alias of the new deployment
 and the smoke-test routes return 200.
+
+### The release button
+
+Added 2026-12-31. The next release is always filled in and waiting, so the
+owner never types a version or runs Git. From a phone, in the browser:
+
+1. Open the repository's **Releases** page. The one marked **Draft** is next.
+2. Tap its pencil, then **Publish release**.
+3. Approve `backend`, then `frontend`, in the Actions run, as always.
+
+`.github/workflows/release-draft.yml` keeps that draft. Each time a push to
+`main` passes Verify application, `scripts/release-draft.mjs` finds the newest
+commit that passed since the last `v*` tag, takes the next patch number, writes
+the notes from the merged pull requests' titles, and saves them as one draft.
+For a bigger step, such as v0.4.0, type that number in the draft's tag box
+before publishing. Hand edits to the draft last until the next merge rewrites
+it. If the draft is missing, run **Release draft** from the Actions tab. After
+tagging a release by hand, ignore or delete the old draft; the next merge that
+passes its checks turns it into the next release.
+
+A draft has no tag. Publishing makes GitHub create the tag as the person who
+pressed the button, so everything under [who can release](#who-can-release)
+applies unchanged: the tag ruleset refuses `v*` tags from the Actions token and
+from anyone who isn't an admin, and the release gate refuses anyone but the
+owner. The button needs no key, no app and no change to those settings.
 
 ### Who can release
 
