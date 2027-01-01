@@ -66,9 +66,10 @@ export async function readPublishedProfile(ctx: QueryCtx, handle: string) {
     const stored: typeof rest & { level?: RelationshipLevel; uses?: ProductUses; credit?: PropsCredit } = {
       ...rest, ...(isRelationshipLevel(storedLevel) ? { level: storedLevel } : {}), ...(uses ? { uses } : {}), ...(credit ? { credit } : {}),
     };
-    const linked = stored.primaryLink && !isHttpUrl(stored.primaryLink.url) ? { ...stored, primaryLink: undefined } : stored;
+    const current = withNotebookIdentity(stored);
+    const linked = current.primaryLink && !isHttpUrl(current.primaryLink.url) ? { ...current, primaryLink: undefined } : current;
     const activity = withHttpArtifacts(linked.activity);
-    const card = withNotebookIdentity(activity === linked.activity ? linked : { ...linked, activity });
+    const card = activity === linked.activity ? linked : { ...linked, activity };
     if (card.product.brand?.provider === "context.dev" && productBrandEligibility(card.product) === "PRODUCT_IDENTITY_REQUIRED") {
       const product = { ...card.product };
       delete product.brand;
