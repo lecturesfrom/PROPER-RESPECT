@@ -1,7 +1,7 @@
 name: Release
-# A v* tag pushed by the release owner deploys the backend, then the
-# frontend. While the repository is public, each deploy environment also holds
-# its job for the owner's review. GitHub offers required reviewers on a private
+# A v* tag pushed by the release owner checks Vercel, deploys the backend, then
+# deploys the frontend. While the repository is public, each deploy environment
+# also holds its jobs for the owner's review. GitHub offers required reviewers on a private
 # repository only on Enterprise, so this workflow doesn't rely on that hold
 # (R10, changed 2026-11-12; see docs/DEPLOYMENT.md, Who can release).
 on:
@@ -102,8 +102,43 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
 
-  backend:
+  website-check:
+    # Runs before the backend, so a dead Vercel key stops the release while
+    # nothing has changed yet. The key stays in production-frontend: this job
+    # waits for the same review as the frontend job before it can read it.
     needs: verify
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 5
+    if: github.actor == 'keeganmoody33' && github.triggering_actor == 'keeganmoody33'
+    permissions:
+      contents: read
+      # The gate script reads the deploy environments' tag rules.
+      actions: read
+    environment:
+      name: production-frontend
+      # Reviewers still apply. It only keeps a check out of the deploy history.
+      deployment: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Require the owner's release and owner-only tags
+        # scripts/release-gate.sh, as in the other jobs.
+        env:
+          RELEASE_OWNER: keeganmoody33
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release-gate.sh
+      - name: Check the Vercel key and project
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: bash scripts/release-website-check.sh
+
+  backend:
+    needs: [verify, website-check]
     runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 20
     # A re-run of this job alone skips verify, so the owner check is repeated
@@ -160,6 +195,9 @@ jobs:
               exit 1
               ;;
           esac
+          # Writing a variable needs a permission of its own. Prove the key has it
+          # now: without it, the step below fails after the backend is live.
+          npx --no-install convex env set RELEASING_SHA "$GITHUB_SHA"
           npx --no-install convex deploy -y
       - name: Record the deployed commit
         # Needs the deploy key's deployment:env:write permission as well as deployment:deploy.
