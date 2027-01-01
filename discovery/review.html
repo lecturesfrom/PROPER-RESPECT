@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Discover · Proper Respect</title>
+  <link rel="stylesheet" href="review.css">
+  <script type="module" src="review.mjs"></script>
+</head>
+<body>
+  <header><strong>Proper Respect</strong><span>PRIVATE · ON THIS DEVICE</span></header>
+  <main>
+    <p class="label">YOUR COLLECTION / DISCOVER</p>
+    <h1>What you reach for.</h1>
+    <p>Find the tools you return to across Chrome and your Mac. Only you can see these results.</p>
+    <section>
+      <div class="bar"><h2>Browser discovery</h2><button id="toggle" disabled>Start discovery</button></div>
+      <p id="status" role="status"></p>
+      <p id="browserNotice" role="alert"></p>
+      <p>Once a minute while Chrome is in front and you’re active, check the current tab against supported app routes. Keep only the tool and UTC day. No page content, stored URLs, history scans or private windows.</p>
+      <details><summary id="sites">Supported sites</summary><p id="hosts"></p></details>
+    </section>
+    <section>
+      <div class="bar"><h2>Mac apps</h2><button id="choose">Load Mac report</button></div>
+      <input type="file" id="file" accept=".json" hidden>
+      <p id="mac">Choose Mac days.json from the Mac companion. Its dated observations stay in this tab. Single-tool exports go to Another tool below.</p>
+      <p id="notice" role="alert"></p>
+    </section>
+    <div class="bar"><h2>Observed days</h2><span>LAST 30 DAYS · UTC</span></div>
+    <p>One count per tool per day, even across sources. Foreground observations only, not verified actions or time spent. Ambiguous visits are skipped and never exported.</p>
+    <div id="results"></div>
+    <p>Export saves one tool’s count and reporting window, not your list or individual dates. Check your collection first. For Gemini Notebook, use the name NotebookLM to match its existing card. For other existing cards, keep the export local: entering a name like Slack can create a duplicate. For a new tool, choose <a href="https://proper-respect.com/app/collection?source=metric-packet" target="_blank" rel="noreferrer">Another tool</a>, enter the displayed name, upload the file, then review and approve your page.</p>
+    <footer><button id="clear">Clear browser data</button> <span id="confirm" hidden>Pause and erase browser counts? <button id="erase">Erase</button> <button id="cancel">Cancel</button></span></footer>
+  </main>
+</body>
+</html>
