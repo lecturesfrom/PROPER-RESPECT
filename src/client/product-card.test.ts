@@ -1137,7 +1137,7 @@ test("a sample card says Sample once on its front and nowhere on its back outsid
   // A published card is no sample: its front keeps whose the numbers are, and its back keeps where its activity came from.
   const real = render({ measurements: [{ ...measured, sample: "owner-supplied" }], cost }, false);
   expect([real(".card-front .usage-measurement-note").text(), real(".card-front .card-cost").text()])
-    .toEqual(["Jan 2023 – Aug 2026 · For my whole workspace, not just me · Owner-reported, not verified · how each was measured is in Details", "Costs $5/month · owner-reported"]);
+    .toEqual(["Jan 2023 – Aug 2026 · Owner-reported, not verified · how each was measured is in Details", "Costs $5/month · owner-reported"]);
   expect(render({ activity: activityExamples[2] }, false)(".card-back .activity-summary").text()).toMatch(/^Synthetic owner-approved evidence · the owner's own use · /);
 });
 

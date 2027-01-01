@@ -75,16 +75,16 @@ function shownOrigin(shown: readonly PublicMeasurement[], sampleCard: boolean): 
   return samples ? "Rows marked Sample are invented, not account activity; the rest are owner-reported, not verified" : "Owner-reported, not verified";
 }
 
-/** Said when a shown number counts more people than the card's owner. Every other scope is one account, device or conversation, or isn't known. */
-function sharedScope(shown: readonly PublicMeasurement[]): string | undefined {
-  const workspace = shown.filter(row => row.scope === "WORKSPACE" && row.sample !== "synthetic").length;
-  if (!workspace) return undefined;
-  return workspace === shown.length ? "For my whole workspace, not just me" : "Some of these are for my whole workspace, not just me";
+/** Which shown numbers count more people than the card's owner. Every other scope is one account, device or conversation, or isn't known. */
+function workspaceShare(shown: readonly PublicMeasurement[]): "all" | "some" | "none" {
+  const count = shown.filter(row => row.scope === "WORKSPACE" && row.sample !== "synthetic").length;
+  return count === 0 ? "none" : count === shown.length ? "all" : "some";
 }
 
 /** A card's front: the numbers in one row, then one line saying whose they are; how each was recorded stays on the back. */
 function MeasurementStats({ measurements, sampleCard }: { measurements: PublicMeasurement[]; sampleCard: boolean }) {
   const shown = measurements.slice(0, FRONT_MEASUREMENT_LIMIT);
+  const workspace = workspaceShare(shown);
   const more = measurements.length - shown.length;
   const mixed = shown.some(row => row.sample === "synthetic") && shown.some(row => row.sample !== "synthetic");
   const periods = shown.map(row => measurementPeriodInWords(row.period));
@@ -92,7 +92,8 @@ function MeasurementStats({ measurements, sampleCard }: { measurements: PublicMe
   const shared = periods.every(period => period === periods[0]) ? periods[0] : undefined;
   const note = [
     ...(shared ? [shared] : []),
-    ...[sharedScope(shown), shownOrigin(shown, sampleCard)].filter(words => words !== undefined),
+    ...(workspace === "some" ? ["Some of these are for my whole workspace, not just me"] : []),
+    ...[shownOrigin(shown, sampleCard)].filter(origin => origin !== undefined),
     ...(measurements.some(row => row.status === "baseline") ? ["includes a baseline, which is not new activity"] : []),
     more > 0 ? `${more} more and how each was measured are in Details` : "how each was measured is in Details",
   ].join(" · ");
@@ -105,6 +106,7 @@ function MeasurementStats({ measurements, sampleCard }: { measurements: PublicMe
         {mixed && row.sample === "synthetic" && <em className="usage-measurement-sample">Sample</em>}
       </li>)}
     </ul>
+    {workspace === "all" && <p className="card-activity-scope"><span>My whole workspace</span></p>}
     <p className="usage-measurement-note">{note}</p>
   </section>;
 }
