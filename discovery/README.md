@@ -16,7 +16,7 @@ Select Load Mac report in the Chrome dashboard. Press Command-Shift-G in the pic
 
 ## Share only by choice
 
-Export one tool to save its aggregate JSON. This summary has no observation dates: do not load it as a Mac report. Under https://proper-respect.com/app/collection?source=metric-packet choose Another tool, use the displayed tool name and import that file privately. Review the exact measurement before sharing. Don't add snapshots together or infer unobserved days. No automatic sync or posting. Leave unsupported start dates blank.
+Export one tool to save its aggregate JSON. This summary has no observation dates: do not load it as a Mac report. Check the collection first. For Gemini Notebook enter NotebookLM (the catalog name). For other tools already in the collection, keep the file local: Another tool cannot reliably target existing cards by name or website, even for Slack. For a new product, use https://proper-respect.com/app/collection?source=metric-packet and choose Another tool to import privately. Review the exact measurement before sharing. Don't add snapshots together or infer unobserved days. No automatic sync or posting. Leave unsupported start dates blank.
 
 ## Add a source
 

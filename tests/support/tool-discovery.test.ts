@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolveTypedCatalogProduct } from "../../src/domain/typed-product";
 import { expect, test, vi } from "vitest";
 import { parseMeasurementImport, reviewMeasurementImports } from "../../src/domain/measurements";
 import { stopDiscovery, requestAccess, emptyState, catalog, identify, packet, ranking, observe, readMac } from "../../discovery/core.mjs";
@@ -119,4 +121,12 @@ test("erase verifies local data independently of whether collection has already 
     await stopDiscovery(storage, true);
     expect(state.size).toBe(0);
   }
+});
+
+test("discovery import guidance uses the existing NotebookLM identity and warns against directory duplicates", () => {
+  const review = readFileSync("discovery/review.html", "utf8");
+  const name = review.match(/For Gemini Notebook, use the name (\w+)/)?.[1];
+  expect(review).toContain("Slack can create a duplicate");
+  expect(resolveTypedCatalogProduct(name ?? "", undefined)?.product.slug).toBe("notebooklm");
+  expect(resolveTypedCatalogProduct("Slack", undefined)).toBeUndefined();
 });
