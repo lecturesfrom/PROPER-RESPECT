@@ -25,6 +25,7 @@ import { activityHeadline, cadenceEnd, FRONT_ARTIFACT_LIMIT, normalizeSeries } f
 import { productUseLabels } from "@/src/domain/product-uses";
 import { creditHref, creditText, listedCredit } from "@/src/domain/props-credit";
 import { ownerLine } from "@/src/domain/system-lines";
+import { startBacked, startProofLines } from "@/src/domain/start-proof";
 import { toolColor, toolInitials } from "@/src/domain/tool-color";
 import { reportHref } from "@/src/domain/report-link";
 import { listedToolSlug } from "@/src/domain/search-listing";
@@ -321,11 +322,19 @@ function HeadlineText({ text, accent, colour }: { text: string; accent?: string;
   return <>{text.slice(0, at)}<span className="card-headline-accent" style={colour ? { color: colour } : undefined}>{accent}</span>{text.slice(at + accent.length)}</>;
 }
 
-function ActivityPreview({ activity, pastUse, today, unreviewed = false, expanded = false, countsPerPeriod = false }: { activity: ActivityModule; pastUse: boolean; today?: string; unreviewed?: boolean; expanded?: boolean; countsPerPeriod?: boolean }) {
+/** Whose use a card's number counts, in its owner's voice, where the number is read. Anything wider than the owner is set apart. */
+const SCOPE_TAGS: Readonly<Record<ActivityModule["attributionScope"], string>> = {
+  PERSONAL: "Just me", REPOSITORY: "Everyone on one repository", WORKSPACE: "My whole workspace", ORGANIZATION: "My whole organization",
+};
+
+function ActivityPreview({ activity, pastUse, today, unreviewed = false, expanded = false, countsPerPeriod = false, sample = false }: { activity: ActivityModule; pastUse: boolean; today?: string; unreviewed?: boolean; expanded?: boolean; countsPerPeriod?: boolean; sample?: boolean }) {
   const metric = activityHeadline(activity, pastUse, { countsPerPeriod });
   const number = (value: number) => expanded ? fullNumber(value) : compactNumber(value);
   const series = activitySeries(activity);
   const freshness = freshnessNote(activity.freshness, activity.capturedAt, { today });
+  // An invented sample is nobody's use.
+  const scope = sample ? undefined : SCOPE_TAGS[activity.attributionScope];
+  const own = activity.attributionScope === "PERSONAL";
   return (
     <div className="card-activity-preview">
       {unreviewed && <p className="card-evidence-review">Unreviewed evidence</p>}
@@ -336,14 +345,16 @@ function ActivityPreview({ activity, pastUse, today, unreviewed = false, expande
         </>}
       </p>
       {metric?.reported && <p className="card-activity-reported">{number(metric.reported.value)} {metric.reported.label}</p>}
+      {scope && !own && <p className="card-activity-scope"><span>{scope}</span></p>}
       {activity.kind === "contributionCalendar" && <ContributionCalendar activity={activity} />}
       {activity.kind === "artifactCollection" && <ArtifactLinks artifacts={activity.artifacts} />}
       {series && <UsageChart {...series} framed={false} />}
       {expanded && (activity.kind === "headlineMetrics" || activity.kind === "codingActivity") && <dl className="activity-preview-metrics">
         {activity.supporting.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{compactNumber(metric.value)}{metric.unit ? ` ${metric.unit}` : ""}</dd></div>)}
       </dl>}
-      {/* The front says the period and its age in words; the back keeps the scope, exact dates and status word. */}
+      {/* The front says whose use it is, the period and its age in words; the back keeps the stored scope, exact dates and status word. */}
       <p className="card-activity-coverage">
+        {scope && own && `${scope} · `}
         {activity.period ? formatPeriod(activity.period.start, activity.period.end) : "Measurement period not supplied"}
         {freshness && <span data-freshness={activity.freshness}> · {freshness}</span>}
       </p>
@@ -466,7 +477,7 @@ function ActivityMeta({ activity }: { activity: ActivityModule }) {
 
 /** Whose use an activity counts, in a visitor's words; the disclosure keeps the stored scope. */
 const SCOPE_WORDS: Readonly<Record<ActivityModule["attributionScope"], string>> = {
-  PERSONAL: "the owner's own use", REPOSITORY: "one repository", WORKSPACE: "a shared workspace", ORGANIZATION: "a whole organisation",
+  PERSONAL: "the owner's own use", REPOSITORY: "one repository", WORKSPACE: "a shared workspace", ORGANIZATION: "a whole organization",
 };
 
 /**
@@ -618,6 +629,10 @@ export function ProductCard({
   const creditLinkTarget = credit?.platform === "PROPER_RESPECT" || !creditWords ? {}
     : { target: "_blank", rel: "noopener noreferrer", "aria-label": `${creditWords.name} on ${creditWords.platform} (opens in a new tab)` };
   const creditReport = credit && creditWords && profileHandle ? reportHref(creditReportSubject(profileHandle, index + 1, card, creditWords)) : undefined;
+  // Proof of the start date the owner chose to show. A tool nobody confirmed yet has no start to prove.
+  const startProof = !brandPreview && relationshipConfirmed && card.startProof ? startProofLines(card.startProof) : [];
+  const whose = audience === "owner" ? "your" : "their";
+  const startOnTheirWord = !brandPreview && !sample && relationshipConfirmed && card.startedAt !== undefined && !startBacked(card.startedAt, card.startProof);
   const cost = !brandPreview && card.cost ? costSummary(card.cost, { today, sample }) : undefined;
   // A paused or stopped card's note is why, so its front says it under the headline.
   // A confirmed card shows only its owner's words. An older one can still hold a line the app wrote, which is dropped here
@@ -766,7 +781,7 @@ export function ProductCard({
 
         {!brandPreview && card.measurements?.length ? <PublicMeasurements measurements={card.measurements} compact sampleCard={sample} /> : null}
         {!brandPreview && card.activity ? (
-          <ActivityPreview activity={card.activity} pastUse={pastUse} today={today} unreviewed={!relationshipConfirmed} expanded={expandedActivity} countsPerPeriod={countsPerPeriod} />
+          <ActivityPreview activity={card.activity} pastUse={pastUse} today={today} unreviewed={!relationshipConfirmed} expanded={expandedActivity} countsPerPeriod={countsPerPeriod} sample={sample} />
         ) : (brandPreview || (audience === "owner" && !ownerUsage && !card.measurements?.length)) ? (
           <p className="activity-placeholder">
             {brandPreview ? "No personal activity is included in this brand preview." : "Add a usage snapshot or describe your history."}
@@ -774,6 +789,7 @@ export function ProductCard({
         ) : null}
         {ownerUsage && <PrivateUsageCardPreview usage={ownerUsage} />}
         {cost && <p className="card-cost">{cost}</p>}
+        {startProof[0] && <p className="card-start-proof">{startProof[0]}</p>}
         {creditWords && <div className="card-credit">
           <p className="card-credit-line">Props to {creditLink
             ? <a href={creditLink} {...creditLinkTarget}>{creditWords.name}</a>
@@ -829,6 +845,9 @@ export function ProductCard({
               {(!relationshipConfirmed || card.startedAt || audience === "owner") && <p className="relationship-date">
                 {!relationshipConfirmed ? "Relationship not confirmed" : card.startedAt ? `Since ${yearOf(card.startedAt)}` : "No start date yet"}
               </p>}
+              {startProof.map(line => <p key={line} className="card-start-proof">{line}</p>)}
+              {/* A year nothing on the card reaches is the owner's word, and a visitor is told so. */}
+              {startOnTheirWord && <p className="card-start-word">On {whose} word</p>}
             </>}
           </div>
           {!brandPreview && (note ? <blockquote>{note}</blockquote> : missingLine && <p>{missingLine}</p>)}
@@ -847,6 +866,8 @@ export function ProductCard({
             <CollapsiblePanel className="card-provenance-panel" hiddenUntilFound>
               {/* As the top line: a tool no longer in use says when it started, not "since". */}
               {relationshipConfirmed && card.startedAt && <p>{card.status === "ARCHIVED" ? "Started" : "Using since"} <PlainDate value={card.startedAt} /></p>}
+              {startOnTheirWord && <p>{startProof.length ? `The proof starts later than that date, so the time before it is on ${whose} word.` : `That date is on ${whose} word. No bill or sign up backs it here.`}</p>}
+              {startProof.length > 0 && <p>{startProof.join(". ")}. Found in {whose} own accounts. It shows having the tool by then, not how much it was used.</p>}
               {card.activity && <ActivityMeta activity={card.activity} />}
               {card.measurements?.length ? <PublicMeasurements measurements={card.measurements} /> : null}
               {!card.activity && !card.measurements?.length && <p>No activity or published numbers on this card.</p>}

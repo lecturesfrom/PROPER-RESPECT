@@ -467,7 +467,7 @@ test("the compact front leads with the owner relationship and leaves full eviden
   expect(front.text().indexOf(baseCard.headline)).toBeLessThan(front.text().indexOf("120"));
   expect(front.find(".metric-row, .activity-calendar, .activity-bars, .activity-meta")).toHaveLength(0);
   expect(front.find(".card-activity-preview").text()).toContain("120");
-  expect(front.find(".card-activity-coverage").text()).toBe("1–15 Sep 2026 · last updated 18 Sep 2026");
+  expect(front.find(".card-activity-coverage").text()).toBe("Just me · 1–15 Sep 2026 · last updated 18 Sep 2026");
   expect($(".card-back").text()).toContain(baseCard.note);
 });
 
@@ -634,7 +634,7 @@ test("unconfirmed discoveries keep supplied measurements and provenance visibly 
 
   expect($(".card-activity-preview").text()).toContain("Unreviewed evidence");
   expect($(".card-activity-preview strong").text()).toBe("120");
-  expect($(".card-activity-coverage").text()).toBe("1–15 Sep 2026 · last updated 18 Sep 2026");
+  expect($(".card-activity-coverage").text()).toBe("Just me · 1–15 Sep 2026 · last updated 18 Sep 2026");
   expect($(".card-back .activity-meta").text()).toContain("1 Sep 2026 to 15 Sep 2026");
   expect($(".card-back").text()).toContain("Unreviewed evidence");
   expect($(".card-back .activity-meta").text()).toContain(activity.provenanceLabel);
@@ -1153,12 +1153,12 @@ test("a card read today ages a fresh snapshot past 30 days, and never shows a pr
   const card = { ...baseCard, activity: { ...activityEvidence, freshness: "FRESH" as const, capturedAt: "2026-07-26T18:00:00.000Z", kind: "headlineMetrics" as const, primary: { label: "words", value: 12 }, supporting: [] },
     cost: { amount: 5, currency: "USD", cadence: "MONTHLY" as const, basis: "OWNER_REPORTED" as const, asOf: "2027-01-01" } };
   const $ = load(renderToStaticMarkup(createElement(ProductCard, { card, index: 0, today: "2026-11-14" })));
-  expect($(".card-front .card-activity-coverage").text()).toBe("1–15 Sep 2026 · last updated 26 Jul 2026");
+  expect($(".card-front .card-activity-coverage").text()).toBe("Just me · 1–15 Sep 2026 · last updated 26 Jul 2026");
   expect($(".card-front .card-cost")).toHaveLength(0);
   expect($(".card-back").text()).toContain("Owner-reported cost: $5/month · dated 1 Jan 2027, after today");
   // A day inside the 30 keeps a fresh snapshot quiet.
   const recent = load(renderToStaticMarkup(createElement(ProductCard, { card, index: 0, today: "2026-08-01" })));
-  expect(recent(".card-front .card-activity-coverage").text()).toBe("1–15 Sep 2026");
+  expect(recent(".card-front .card-activity-coverage").text()).toBe("Just me · 1–15 Sep 2026");
 });
 
 test("a weekly series' back lists each week by its first day under one caption, so a narrow card fits more columns", () => {
@@ -1364,4 +1364,36 @@ test("a wordmark card links its drawn wordmark, keeping the hidden name for scre
   expect($(".card-title a.card-tool-link").attr("href")).toBe("/tools/example-product");
   expect($(".card-title a.card-tool-link").attr("aria-label")).toBe("Example Product: who uses it");
   expect($(".card-title a.card-tool-link .product-logo")).toHaveLength(1);
+});
+
+test("a card shows what backs its start date, and says when nothing does", () => {
+  const proof = { signedUp: { month: "2023-03", from: "EMAIL" as const }, firstBill: "2023-06", lastBill: "2026-12" };
+  const backed = renderCard({ startedAt: "2023-03-02", startProof: proof });
+  expect(backed(".card-front .card-start-proof").text()).toBe("Bills from June 2023 to December 2026");
+  expect(backed(".card-back-facts .card-start-proof").toArray().map(line => backed(line).text())).toEqual(["Bills from June 2023 to December 2026", "Sign up email from March 2023"]);
+  expect(backed(".card-start-word")).toHaveLength(0);
+  expect(backed(".card-provenance-panel").text()).toContain("not how much it was used");
+  // The date alone is the owner's word, and the back says so. The front stays as it was.
+  const alone = renderCard({ startedAt: "2019-01-01" });
+  expect([alone(".card-front").text().includes("word"), alone(".card-start-word").text()]).toEqual([false, "On their word"]);
+  // Claiming earlier than the proof reaches doesn't borrow it.
+  const early = renderCard({ startedAt: "2019-01-01", startProof: proof });
+  expect(early(".card-start-word").text()).toBe("On their word");
+  expect(early(".card-provenance-panel").text()).toContain("The proof starts later than that date");
+  // No date and no proof: nothing to say about either.
+  expect(renderCard()(".card-start-word, .card-start-proof")).toHaveLength(0);
+});
+
+test("a card's front says whether its number is its owner's own or everyone's", () => {
+  const front = (attributionScope: ActivityModule["attributionScope"], sample = false) => {
+    const activity = { ...activityEvidence, attributionScope, kind: "headlineMetrics" as const, primary: { label: "Sessions", value: 412 }, supporting: [] };
+    const $ = load(renderToStaticMarkup(createElement(ProductCard, { card: { ...baseCard, activity }, index: 0, sample })));
+    return { apart: $(".card-front .card-activity-scope").text(), line: $(".card-front .card-activity-coverage").text() };
+  };
+  expect(front("PERSONAL")).toEqual({ apart: "", line: "Just me · 1–15 Sep 2026 · last updated 18 Sep 2026" });
+  expect(front("ORGANIZATION")).toEqual({ apart: "My whole organization", line: "1–15 Sep 2026 · last updated 18 Sep 2026" });
+  expect(front("WORKSPACE").apart).toBe("My whole workspace");
+  expect(front("REPOSITORY").apart).toBe("Everyone on one repository");
+  // An invented sample is nobody's use, so it claims neither.
+  for (const scope of ["PERSONAL", "ORGANIZATION"] as const) expect(JSON.stringify(front(scope, true))).not.toMatch(/Just me|My whole/);
 });

@@ -20,7 +20,7 @@ test("reviewed icons require exact product identity and preserve original bytes"
   }
 });
 
-test("NotebookLM and Devin Desktop use exact-product icons without parent or sibling substitution", () => {
+test("Gemini Notebook and Devin Desktop use exact-product icons without parent or sibling substitution", () => {
   expect(officialProductIcon({ slug: "notebooklm", domain: "notebooklm.google.com" })?.path).toBe("/product-assets/notebooklm/2026-09-22/app-icon.png");
   expect(officialProductIcon({ slug: "devin-desktop", domain: "devin.ai" })?.path).toBe("/product-assets/devin-desktop/2026-09-22/app-icon.png");
   for (const product of [

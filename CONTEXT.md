@@ -73,10 +73,20 @@ PROPER-RESPECT does not rely on one universal usage oracle. Proof is a ladder of
 | Self-attested | The linker says it belongs on their stack | Baseline; valid but lowest confidence |
 | Content proof | The linker can show or explain the product in context | Strong launch signal |
 | Public profile proof | Public repos, articles, videos, or bios mention the product | Useful for import and enrichment |
-| Receipt proof | The linker paid for or subscribed to the product | Strong for paid tools, misses free tiers |
+| Receipt proof | The linker paid for or subscribed to the product | Strong for paid tools, misses free tiers. Built as start proof: a bill found in the linker's own mailbox |
 | Claim-on-visit proof | The linker captured a URL/screenshot while using the product | Good for web products, user-triggered only |
 | OAuth/API proof | Product-specific API confirms activity or ownership | Strong but high friction |
 | Company-confirmed proof | The product company confirms the relationship | Future only |
+
+**Start proof** (owner direction, 2026-12-31: people shouldn't be able to lie about
+when they started). A start date is the linker's word unless their own accounts
+reach it: a bill or a sign up email in their connected mailbox, or the date GitHub
+gives for their account. Typed text, uploaded files and mail whose sender Gmail
+didn't confirm don't count. A card shows
+the proof only when the linker chooses to, as a kind and a month. A year the
+proof doesn't reach says "On their word" on the card's back. It proves they had the
+tool by then, never how much they used it, so it stays apart from Respect.
+`src/domain/start-evidence.ts` decides what counts, and `src/domain/start-proof.ts` how a card says it.
 
 ## Lineage Model (Later)
 

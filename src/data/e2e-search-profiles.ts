@@ -10,7 +10,8 @@ export const e2eSearchProfiles: readonly PublicProfile[] = [
   {
     handle: "synthetic-sam", displayName: "Synthetic Sam", bio: "An invented page for search checks.",
     cards: [
-      { product: clay, status: "ACTIVE", level: "DAILY", headline: "Every list starts here.", note: "", startedAt: "2024-03-01" },
+      { product: clay, status: "ACTIVE", level: "DAILY", headline: "Every list starts here.", note: "", startedAt: "2024-03-01",
+        startProof: { firstBill: "2024-03", lastBill: "2026-12" } },
       { product: github, status: "ACTIVE", level: "WEEKLY", headline: "Side projects live here.", note: "" },
     ],
   },

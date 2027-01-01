@@ -1,0 +1,28 @@
+* { box-sizing: border-box }
+body { margin: 0; color: #202b23; background: #f6f6f0; font: 16px/1.52 system-ui,sans-serif }
+header, .bar, .row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px }
+header { padding: 20px 5%; border-bottom: 1px solid #d5d9ce }
+strong { font-size: 19px; letter-spacing: -.6px }
+main { max-width: 760px; margin: 48px auto; padding: 0 18px }
+h1 { font: 500 clamp(36px,7vw,64px)/1.04 Georgia,serif; letter-spacing: -.05em; margin: 12px 0 }
+h2 { font-size: 21px; letter-spacing: -.04em; margin: 0 }
+p { color: #505c54; margin: 10px 0 18px }
+.label, .bar span, header span { font: 600 12px monospace; color: #216347; letter-spacing: 1px }
+section { padding: 22px; background: white; border: 1px solid #d5d9ce; border-radius: 16px; margin: 18px 0 }
+section:last-of-type { margin-bottom: 36px }
+section p:last-child { margin-bottom: 0 }
+button { background: #204835; color: white; padding: 10px 16px; font: 600 14px system-ui; border: 1px solid #204835; border-radius: 24px; cursor: pointer }
+button:hover { background: #30684e; color: white }
+button:disabled { opacity: .6 }
+#status, a, summary { color: #216347; font-weight: 600 }
+summary { cursor: pointer }
+[role="alert"] { color: #923513 }
+[role="alert"]:empty { display: none }
+#results { margin: 18px 0; padding: 12px 20px; background: #e9eee3; border-radius: 14px }
+.row { padding: 12px 0 }
+.row + .row { border-top: 1px solid #cbd5c6 }
+.row b { flex: 1; min-width: 110px }
+meter { accent-color: #216347; width: 25% }
+footer { margin: 28px 0 }
+footer button, #choose { background: transparent; color: #204835 }
+@media(max-width:520px) { meter { display: none } .row { font-size: 14px } }

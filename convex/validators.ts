@@ -203,6 +203,13 @@ export const publicMeasurementValidator = v.object({
   derivation: v.union(v.literal("SOURCE_REPORTED"), v.literal("CUMULATIVE_DIFFERENCE")),
 });
 
+/** Proof of when someone started, as a published card carries it: months, never a day or anything from the email. */
+export const startProofValidator = v.object({
+  signedUp: v.optional(v.object({ month: v.string(), from: v.union(v.literal("EMAIL"), v.literal("GITHUB")) })),
+  firstBill: v.optional(v.string()),
+  lastBill: v.optional(v.string()),
+});
+
 export const publicProfileValidator = v.object({
   handle: v.string(),
   displayName: v.string(),
@@ -230,6 +237,7 @@ export const publicProfileValidator = v.object({
       credit: v.optional(propsCreditValidator),
       note: v.string(),
       startedAt: v.optional(v.string()),
+      startProof: v.optional(startProofValidator),
       activity: v.optional(activityModuleValidator),
       measurements: v.optional(v.array(publicMeasurementValidator)),
       cost: v.optional(costValidator),
