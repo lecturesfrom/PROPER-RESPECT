@@ -7,6 +7,7 @@ import {
   internalMutation,
   internalQuery,
   mutation,
+  type ActionCtx,
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
@@ -669,10 +670,11 @@ export const recordRefreshAttemptOutcome = internalMutation({
 });
 
 export const prepareGithubRefresh = internalQuery({
-  args: { subscriptionId: v.id("metricSubscriptions") },
+  args: { subscriptionId: v.id("metricSubscriptions"), expectedAttempt: v.optional(v.union(v.string(), v.null())) },
   handler: async (ctx, args) => {
     const authority = await githubRefreshAuthority(ctx, args.subscriptionId);
     if (!authority) return null;
+    if (args.expectedAttempt !== undefined && (authority.subscription.lastAttemptedAt ?? null) !== args.expectedAttempt) return null;
     return { grant: { subscriptionId: args.subscriptionId, fingerprint: authority.fingerprint },
       credential: { ciphertext: authority.secret.ciphertext, iv: authority.secret.iv } };
   },
@@ -681,7 +683,7 @@ export const prepareGithubRefresh = internalQuery({
 export const completeGithubRefresh = internalMutation({
   args: {
     grant: v.object({ subscriptionId: v.id("metricSubscriptions"), fingerprint: v.string() }),
-    outcome: v.union(v.object({ kind: v.literal("failure"), reason: v.optional(v.literal("CREDENTIAL_REJECTED")) }), v.object({ kind: v.literal("success"),
+    outcome: v.union(v.object({ kind: v.literal("failure"), reason: v.optional(v.union(v.literal("CREDENTIAL_REJECTED"), v.literal("RETRY_TRANSIENT"))) }), v.object({ kind: v.literal("success"),
       providerAccountId: v.optional(v.string()), accountLabel: v.string(), activity: activityModuleValidator, value: v.number() })),
   },
   handler: async (ctx, { grant, outcome }) => {
@@ -733,7 +735,13 @@ export const completeGithubRefresh = internalMutation({
       const message = outcome.reason === "CREDENTIAL_REJECTED" ? "Reconnect GitHub to resume daily refresh." : "GitHub activity response unavailable.";
       await ctx.db.patch(subscription._id, { lastAttemptedAt: attemptedAt, lastError: message });
       await ctx.db.patch(connector._id, { status: "ERROR", lastError: message });
-      await recordRefreshAttempt(ctx, { subscription, provider: "GITHUB", outcome: "FAILURE", errorClass: outcome.reason ?? "PROVIDER_UNAVAILABLE", attemptedAt });
+      await recordRefreshAttempt(ctx, { subscription, provider: "GITHUB", outcome: "FAILURE",
+        errorClass: outcome.reason === "CREDENTIAL_REJECTED" ? outcome.reason : "PROVIDER_UNAVAILABLE", attemptedAt });
+      if (outcome.reason === "RETRY_TRANSIENT") {
+        await ctx.scheduler.runAfter(15 * 60_000, internal.connectors.catchUpGithub, {
+          subscriptionId: subscription._id, expectedAttempt: attemptedAt,
+        });
+      }
     }
     return true;
   },
@@ -893,6 +901,45 @@ export const markRefreshFailed = internalMutation({
   },
 });
 
+async function refreshGithub(ctx: ActionCtx, subscriptionId: Id<"metricSubscriptions">, expectedAttempt?: string | null): Promise<boolean> {
+  const prepared = await ctx.runQuery(internal.connectors.prepareGithubRefresh, { subscriptionId, expectedAttempt });
+  if (!prepared) return false;
+  let outcome: { kind: "failure"; reason?: "CREDENTIAL_REJECTED" | "RETRY_TRANSIENT" } | ({ kind: "success" } & Awaited<ReturnType<typeof fetchGithubActivity>>);
+  let token: string | undefined;
+  try {
+    token = await decryptSecret(prepared.credential.ciphertext, prepared.credential.iv);
+  } catch {
+    console.warn("GitHub refresh failed", { category: "DECRYPTION" });
+  }
+  if (token !== undefined) {
+    try {
+      outcome = { kind: "success", ...await fetchGithubActivity(token) };
+    } catch (error) {
+      const diagnostic = githubFailureDiagnostic(error);
+      console.warn("GitHub refresh failed", diagnostic);
+      // 401 means GitHub rejected the token. 403 stays a provider failure: GitHub uses it for rate limits.
+      const status = "httpStatus" in diagnostic ? diagnostic.httpStatus : undefined;
+      const transient = diagnostic.category === "TIMEOUT" || diagnostic.category === "TRANSPORT" ||
+        (status !== undefined && status >= 500);
+      outcome = { kind: "failure", reason: status === 401 ? "CREDENTIAL_REJECTED"
+        : transient && typeof expectedAttempt !== "string" ? "RETRY_TRANSIENT" : undefined };
+    }
+  } else {
+    outcome = { kind: "failure" };
+  }
+  await ctx.runMutation(internal.connectors.completeGithubRefresh, { grant: prepared.grant, outcome });
+  return true;
+}
+
+// A queued job holds no credentials. Recheck the current grant before reading,
+// and skip if another attempt already advanced the subscription.
+export const catchUpGithub = internalAction({
+  args: { subscriptionId: v.id("metricSubscriptions"), expectedAttempt: v.union(v.string(), v.null()) },
+  handler: async (ctx, { subscriptionId, expectedAttempt }) => {
+    await refreshGithub(ctx, subscriptionId, expectedAttempt);
+  },
+});
+
 export const refreshApproved = internalAction({
   args: {},
   handler: async (ctx) => {
@@ -908,31 +955,7 @@ export const refreshApproved = internalAction({
       // stops the subscriptions after it (R08).
       try {
         if (item.connector?.provider === "GITHUB") {
-          const prepared = await ctx.runQuery(internal.connectors.prepareGithubRefresh, { subscriptionId });
-          if (!prepared) {
-            await skip();
-            continue;
-          }
-          let outcome: { kind: "failure"; reason?: "CREDENTIAL_REJECTED" } | ({ kind: "success" } & Awaited<ReturnType<typeof fetchGithubActivity>>);
-          let token: string | undefined;
-          try {
-            token = await decryptSecret(prepared.credential.ciphertext, prepared.credential.iv);
-          } catch {
-            console.warn("GitHub refresh failed", { category: "DECRYPTION" });
-          }
-          if (token !== undefined) {
-            try {
-              outcome = { kind: "success", ...await fetchGithubActivity(token) };
-            } catch (error) {
-              const diagnostic = githubFailureDiagnostic(error);
-              console.warn("GitHub refresh failed", diagnostic);
-              // 401 means GitHub rejected the token. 403 stays a provider failure: GitHub uses it for rate limits.
-              outcome = "httpStatus" in diagnostic && diagnostic.httpStatus === 401 ? { kind: "failure", reason: "CREDENTIAL_REJECTED" } : { kind: "failure" };
-            }
-          } else {
-            outcome = { kind: "failure" };
-          }
-          await ctx.runMutation(internal.connectors.completeGithubRefresh, { grant: prepared.grant, outcome });
+          if (!await refreshGithub(ctx, subscriptionId)) await skip();
           continue;
         }
         if (!item.connector || !item.secret || !canRefreshMetric(item.subscription, {
