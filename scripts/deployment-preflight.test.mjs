@@ -347,7 +347,7 @@ process.stdout.write(String(status));
 `, { mode: 0o755 });
 }
 const githubIdentity = { ACTIONS_ID_TOKEN_REQUEST_URL: "https://github.example/id", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-secret" };
-const POLICY_WORKS = [200, { access_token: "policy-secret", expires_in: 600 }];
+const POLICY_WORKS = [200, { access_token: "policy-secret", expires_in: 1800 }];
 const POLICY_REFUSES = [400, { error: "invalid_grant", error_description: "Not authorized." }];
 // GitHub hides what add-mask names, so only other lines count as shown.
 const shown = output => output.replace(/^::add-mask::.*\n/gm, "");
@@ -383,6 +383,16 @@ test("the website check signs in with the OIDC policy and needs no saved key", (
   assert.deepEqual(runWebsiteCheck({ project: { paused: false, autoAssignCustomDomains: true } }), ready);
   // A saved key that is still there, even a dead one, changes nothing.
   assert.deepEqual(runWebsiteCheck({ savedKey: "saved-secret", token: inDays(-1) }), ready);
+});
+
+test("the website check warns when the policy's token could run out during a slow deploy", () => {
+  const lasting = expires_in => runWebsiteCheck({ policy: [200, { access_token: "policy-secret", expires_in }] });
+  const short = lasting(600);
+  assert.equal(short.status, 0);
+  assert.match(short.output, /::warning::The OIDC policy's token lasts 10 minutes, and a slow deploy can take 20\./);
+  // The limit it compares with is the frontend job's own.
+  assert.match(releaseJob("frontend"), /\n    timeout-minutes: 20\n/);
+  for (const enough of [1200, 3600, undefined, "soon"]) assert.doesNotMatch(lasting(enough).output, /::warning::/, String(enough));
 });
 
 test("the website check uses the saved key only while the policy is refused, and says so", () => {

@@ -8,7 +8,7 @@
 # it came: "policy" or "key".
 #
 # policy: GitHub vouches for this job, and Vercel's OIDC policy gives it a token
-#   that lasts minutes. Nothing is stored, so nothing expires between releases.
+#   that lasts 30 minutes. Nothing is stored, so nothing expires between releases.
 #   https://vercel.com/docs/cli/oidc
 # key: the saved VERCEL_TOKEN secret, used only while it still exists and only
 #   if Vercel refuses the policy. Deleting the secret ends this way for good.
@@ -18,7 +18,7 @@
 # FAILURE_NOTE, if set, ends every reason for stopping.
 
 vercel_sign_in() {
-  local way="${SIGN_IN:-}" saved_key="${VERCEL_TOKEN:-}" note="${FAILURE_NOTE:+ $FAILURE_NOTE}" why="" id_token="" answer="" status="" reason=""
+  local way="${SIGN_IN:-}" saved_key="${VERCEL_TOKEN:-}" note="${FAILURE_NOTE:+ $FAILURE_NOTE}" why="" id_token="" answer="" status="" reason="" lasts=""
   VERCEL_TOKEN=""
   SIGN_IN=""
   case "$way" in
@@ -58,6 +58,12 @@ vercel_sign_in() {
         echo "::add-mask::$VERCEL_TOKEN"
         SIGN_IN="policy"
         echo "Signed in to Vercel with the OIDC policy. No saved key was used."
+        # vercel deploy uses this one token until the site is live. The frontend
+        # job may take 20 minutes, and a token that ends sooner fails a slow deploy.
+        lasts="$(jq -r '.expires_in // empty | numbers | floor' <<< "$answer" 2> /dev/null)" || lasts=""
+        if [ -n "$lasts" ] && [ "$lasts" -lt 1200 ]; then
+          echo "::warning::The OIDC policy's token lasts $((lasts / 60)) minutes, and a slow deploy can take 20. Set the policy's token lifetime to 30 minutes. See docs/DEPLOYMENT.md, Signing in to Vercel."
+        fi
         return 0
       fi
       # Only Vercel's short reason, and only plain characters from it.

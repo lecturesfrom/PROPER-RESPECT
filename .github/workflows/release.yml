@@ -243,7 +243,7 @@ jobs:
       PUBLIC_HANDLE: ${{ needs.verify.outputs.public_handle }}
     # Only the Vercel steps receive the token and IDs. The CLI reads them from
     # the environment, so no step passes --token. Each step signs in for itself
-    # (scripts/vercel-sign-in.sh), so a policy token lasts one step at most.
+    # (scripts/vercel-sign-in.sh), so no token passes from one step to the next.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

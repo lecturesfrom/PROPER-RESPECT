@@ -290,7 +290,7 @@ deploy can prove that last one, so give the policy the `deploy` command.
 
 Added 2027-01-01. A release signs in to Vercel without a saved key. GitHub
 vouches for the job, and an OIDC policy on the Vercel team swaps that for a
-token that lasts 10 minutes ([Vercel's guide](https://vercel.com/docs/cli/oidc)).
+token that lasts 30 minutes ([Vercel's guide](https://vercel.com/docs/cli/oidc)).
 Nothing is stored, so nothing expires between releases.
 `scripts/vercel-sign-in.sh` does the swap.
 
@@ -308,7 +308,10 @@ Settings, Build and Deployment, OIDC Policies, and add a **Vercel CLI** policy:
 | Claim `ref_type` | `tag` |
 | Projects | `proper-respect` only |
 | Commands | `deploy` only |
-| Token lifetime | 10 minutes, the default |
+| Token lifetime | 30 minutes |
+
+The default lifetime is 10 minutes. Deploys have taken about one, but the
+frontend job allows 20, and one token must last until the site is live.
 
 Use the custom provider because every claim must match exactly, and the GitHub
 choice is described only as narrowing to a workflow or a branch. A release runs
