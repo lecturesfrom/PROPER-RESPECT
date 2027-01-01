@@ -322,11 +322,19 @@ function HeadlineText({ text, accent, colour }: { text: string; accent?: string;
   return <>{text.slice(0, at)}<span className="card-headline-accent" style={colour ? { color: colour } : undefined}>{accent}</span>{text.slice(at + accent.length)}</>;
 }
 
-function ActivityPreview({ activity, pastUse, today, unreviewed = false, expanded = false, countsPerPeriod = false }: { activity: ActivityModule; pastUse: boolean; today?: string; unreviewed?: boolean; expanded?: boolean; countsPerPeriod?: boolean }) {
+/** Whose use a card's number counts, in its owner's voice, where the number is read. Anything wider than the owner is set apart. */
+const SCOPE_TAGS: Readonly<Record<ActivityModule["attributionScope"], string>> = {
+  PERSONAL: "Just me", REPOSITORY: "Everyone on one repository", WORKSPACE: "My whole workspace", ORGANIZATION: "My whole organization",
+};
+
+function ActivityPreview({ activity, pastUse, today, unreviewed = false, expanded = false, countsPerPeriod = false, sample = false }: { activity: ActivityModule; pastUse: boolean; today?: string; unreviewed?: boolean; expanded?: boolean; countsPerPeriod?: boolean; sample?: boolean }) {
   const metric = activityHeadline(activity, pastUse, { countsPerPeriod });
   const number = (value: number) => expanded ? fullNumber(value) : compactNumber(value);
   const series = activitySeries(activity);
   const freshness = freshnessNote(activity.freshness, activity.capturedAt, { today });
+  // An invented sample is nobody's use.
+  const scope = sample ? undefined : SCOPE_TAGS[activity.attributionScope];
+  const own = activity.attributionScope === "PERSONAL";
   return (
     <div className="card-activity-preview">
       {unreviewed && <p className="card-evidence-review">Unreviewed evidence</p>}
@@ -337,14 +345,16 @@ function ActivityPreview({ activity, pastUse, today, unreviewed = false, expande
         </>}
       </p>
       {metric?.reported && <p className="card-activity-reported">{number(metric.reported.value)} {metric.reported.label}</p>}
+      {scope && !own && <p className="card-activity-scope"><span>{scope}</span></p>}
       {activity.kind === "contributionCalendar" && <ContributionCalendar activity={activity} />}
       {activity.kind === "artifactCollection" && <ArtifactLinks artifacts={activity.artifacts} />}
       {series && <UsageChart {...series} framed={false} />}
       {expanded && (activity.kind === "headlineMetrics" || activity.kind === "codingActivity") && <dl className="activity-preview-metrics">
         {activity.supporting.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{compactNumber(metric.value)}{metric.unit ? ` ${metric.unit}` : ""}</dd></div>)}
       </dl>}
-      {/* The front says the period and its age in words; the back keeps the scope, exact dates and status word. */}
+      {/* The front says whose use it is, the period and its age in words; the back keeps the stored scope, exact dates and status word. */}
       <p className="card-activity-coverage">
+        {scope && own && `${scope} · `}
         {activity.period ? formatPeriod(activity.period.start, activity.period.end) : "Measurement period not supplied"}
         {freshness && <span data-freshness={activity.freshness}> · {freshness}</span>}
       </p>
@@ -467,7 +477,7 @@ function ActivityMeta({ activity }: { activity: ActivityModule }) {
 
 /** Whose use an activity counts, in a visitor's words; the disclosure keeps the stored scope. */
 const SCOPE_WORDS: Readonly<Record<ActivityModule["attributionScope"], string>> = {
-  PERSONAL: "the owner's own use", REPOSITORY: "one repository", WORKSPACE: "a shared workspace", ORGANIZATION: "a whole organisation",
+  PERSONAL: "the owner's own use", REPOSITORY: "one repository", WORKSPACE: "a shared workspace", ORGANIZATION: "a whole organization",
 };
 
 /**
@@ -771,7 +781,7 @@ export function ProductCard({
 
         {!brandPreview && card.measurements?.length ? <PublicMeasurements measurements={card.measurements} compact sampleCard={sample} /> : null}
         {!brandPreview && card.activity ? (
-          <ActivityPreview activity={card.activity} pastUse={pastUse} today={today} unreviewed={!relationshipConfirmed} expanded={expandedActivity} countsPerPeriod={countsPerPeriod} />
+          <ActivityPreview activity={card.activity} pastUse={pastUse} today={today} unreviewed={!relationshipConfirmed} expanded={expandedActivity} countsPerPeriod={countsPerPeriod} sample={sample} />
         ) : (brandPreview || (audience === "owner" && !ownerUsage && !card.measurements?.length)) ? (
           <p className="activity-placeholder">
             {brandPreview ? "No personal activity is included in this brand preview." : "Add a usage snapshot or describe your history."}

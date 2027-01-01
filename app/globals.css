@@ -579,9 +579,19 @@ a.card-tool-link:has(.product-logo) { display: inline-block; padding-block: 0; t
 }
 
 .card-activity-coverage,
-.card-activity-reported {
+.card-activity-reported,
+.card-activity-scope {
   font-size: 0.75rem;
   line-height: 1.5;
+}
+
+/* A number for more people than the card's owner says so in a box of its own, so it never reads as theirs. */
+.card-activity-scope span {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  display: inline-block;
+  font-weight: 600;
+  padding: 0 0.5rem;
 }
 
 .card-evidence-review,

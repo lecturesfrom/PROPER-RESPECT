@@ -204,6 +204,9 @@ test("after a save the next step is the walkthrough when a tool was added, and s
   expect(savedNextStep({ saved: 2, created: 2, confirmed: 0, unchanged: 0, withoutLine: 0 })).toEqual({ href: "#share-all", label: "Next: share your page" });
   expect(savedNextStep({ saved: 2, created: 2, confirmed: 0, unchanged: 0, withoutLine: 1 }).href).toBe("#walkthrough");
   // Three with a line make a page, so the other forty nine don't stand between someone and theirs.
+  // With no address yet there is nothing to share, so that comes first, and lines still come before it.
+  expect(savedNextStep({ saved: 1, created: 1, confirmed: 0, unchanged: 0, withoutLine: 0 }, true)).toEqual({ href: "#collection-profile", label: "Next: pick your page address" });
+  expect(savedNextStep({ saved: 1, created: 1, confirmed: 0, unchanged: 0, withoutLine: 1 }, true).href).toBe("#walkthrough");
   expect([48, 49, 50].map(withoutLine => savedNextStep({ saved: 52, created: 52, confirmed: 0, unchanged: 0, withoutLine }).href)).toEqual(["#share-all", "#share-all", "#walkthrough"]);
 });
 

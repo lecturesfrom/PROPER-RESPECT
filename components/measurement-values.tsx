@@ -75,6 +75,13 @@ function shownOrigin(shown: readonly PublicMeasurement[], sampleCard: boolean): 
   return samples ? "Rows marked Sample are invented, not account activity; the rest are owner-reported, not verified" : "Owner-reported, not verified";
 }
 
+/** Said when a shown number counts more people than the card's owner. Every other scope is one account, device or conversation, or isn't known. */
+function sharedScope(shown: readonly PublicMeasurement[]): string | undefined {
+  const workspace = shown.filter(row => row.scope === "WORKSPACE" && row.sample !== "synthetic").length;
+  if (!workspace) return undefined;
+  return workspace === shown.length ? "For my whole workspace, not just me" : "Some of these are for my whole workspace, not just me";
+}
+
 /** A card's front: the numbers in one row, then one line saying whose they are; how each was recorded stays on the back. */
 function MeasurementStats({ measurements, sampleCard }: { measurements: PublicMeasurement[]; sampleCard: boolean }) {
   const shown = measurements.slice(0, FRONT_MEASUREMENT_LIMIT);
@@ -85,7 +92,7 @@ function MeasurementStats({ measurements, sampleCard }: { measurements: PublicMe
   const shared = periods.every(period => period === periods[0]) ? periods[0] : undefined;
   const note = [
     ...(shared ? [shared] : []),
-    ...[shownOrigin(shown, sampleCard)].filter(origin => origin !== undefined),
+    ...[sharedScope(shown), shownOrigin(shown, sampleCard)].filter(words => words !== undefined),
     ...(measurements.some(row => row.status === "baseline") ? ["includes a baseline, which is not new activity"] : []),
     more > 0 ? `${more} more and how each was measured are in Details` : "how each was measured is in Details",
   ].join(" · ");

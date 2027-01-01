@@ -51,7 +51,7 @@ describe("exact public measurement rendering", () => {
     const text = html.replace(/<span class="figure-separator">([,.])<\/span>/g, "$1").replace(/<[^>]+>/g, "|").split("|").filter(Boolean);
     expect(text).toEqual([
       "2,140,000", "input tokens", "Sample", "86", "input tokens",
-      "9 Sep 2001 · Rows marked Sample are invented, not account activity; the rest are owner-reported, not verified · includes a baseline, which is not new activity · how each was measured is in Details",
+      "9 Sep 2001 · Some of these are for my whole workspace, not just me · Rows marked Sample are invented, not account activity; the rest are owner-reported, not verified · includes a baseline, which is not new activity · how each was measured is in Details",
     ]);
   });
   it("on a card's front, decides the sample notice on the numbers it shows", () => {
@@ -67,10 +67,10 @@ describe("exact public measurement rendering", () => {
       "9 Sep 2001 · Sample numbers · 1 more and how each was measured are in Details",
     ]);
     // Owner's rows shown and a sample left to Details: no sample is on the front, and Details labels it.
-    expect(front([projected("7"), projected("7"), projected("7"), sample]).at(-1)).toBe("9 Sep 2001 · Owner-reported, not verified · 1 more and how each was measured are in Details");
+    expect(front([projected("7"), projected("7"), projected("7"), sample]).at(-1)).toBe("9 Sep 2001 · For my whole workspace, not just me · Owner-reported, not verified · 1 more and how each was measured are in Details");
     // Different periods stay under their own numbers.
     const later = { ...projected("8"), period: { kind: "date" as const, start: "2026-01-01", end: "2026-08-31", timezone: "UTC" } };
-    expect(front([projected("7"), later])).toEqual(["7", "input tokens", "9 Sep 2001", "8", "input tokens", "Jan–Aug 2026", "Owner-reported, not verified · how each was measured is in Details"]);
+    expect(front([projected("7"), later])).toEqual(["7", "input tokens", "9 Sep 2001", "8", "input tokens", "Jan–Aug 2026", "For my whole workspace, not just me · Owner-reported, not verified · how each was measured is in Details"]);
   });
 
   it("names the unit unless the metric already says it as a whole word, and says baseline on the back's plain line too", () => {

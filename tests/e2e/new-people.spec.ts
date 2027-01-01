@@ -281,7 +281,11 @@ test("someone who finishes each tool's sentence on their list goes from picking 
   await builder.getByRole("button", { name: "Sign in to save 2 tools" }).click();
   await expect(builder.getByRole("textbox", { name: "I use it to, for Clay (optional)" })).toHaveValue("Find people");
   await builder.getByRole("button", { name: "Save 2 tools privately" }).click();
-  await expect(builder.getByRole("link", { name: "Next: share your page" })).toBeFocused();
+  // No address yet, so the next step is the address, not a share step that would send them back for it.
+  const next = builder.getByRole("link", { name: "Next: pick your page address" });
+  await expect(next).toBeFocused();
+  await next.click();
+  await expect(page.locator("#collection-profile")).toBeInViewport();
   await expect(page.getByRole("region", { name: "Go through your tools" })).toHaveCount(0);
   await chooseAddress(visit, undefined);
   const share = page.getByRole("region", { name: "Share your tools" });
