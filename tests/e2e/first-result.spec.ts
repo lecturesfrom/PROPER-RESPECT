@@ -336,3 +336,46 @@ for (const width of [1280, 390]) test(`a source deep link lands on its import be
   expect(await heading.evaluate(element => element.compareDocumentPosition(document.getElementById("collection-sharing")!) & Node.DOCUMENT_POSITION_PRECEDING)).toBeTruthy();
   await expect(page.locator("#first-result-title")).toHaveCount(1);
 });
+
+for (const width of [1280, 390]) test(`discovery targets only the Slack card the owner chooses at ${width}px`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: 940 });
+  await page.addInitScript(() => localStorage.setItem("fixture-signed-in", "true"));
+  await page.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:8883/")
+    ? route.fulfill({ contentType: "text/html", body: fixtureHtml }) : route.abort());
+  await page.goto("http://127.0.0.1:8883/app/collection?source=metric-packet");
+  const first = page.getByRole("region", { name: "Import another product’s measurements", exact: true });
+  await expect(first).toBeVisible();
+  const cards = await page.evaluate(() => {
+    const key = "proper-respect-fresh-user-fixture";
+    const state = JSON.parse(localStorage.getItem(key)!);
+    state.cards = ["slack", "manual-slack-1", "github"].map(slug => ({
+      product: { _id: slug, name: slug === "github" ? "GitHub" : "Slack", slug, domain: slug === "github" ? "github.com" : "slack.com", description: "" },
+      prop: { _id: "prop-" + slug, userId: state.user._id, productId: slug, status: "ACTIVE", visibility: "PRIVATE", headline: "", note: "" },
+      links: [], claims: [], previousStatuses: [], isPublishedAtCurrentHandle: false,
+    }));
+    localStorage.setItem(key, JSON.stringify(state));
+    return state.cards;
+  });
+  await page.reload();
+  const summary = JSON.stringify({
+    format: "proper-measurements-v1", capturedAt: "2026-10-01T00:00:00.000Z", captureId: "sample",
+    source: { namespace: "local-discovery", identityBasis: "OWNER_SUPPLIED", sourceAlias: "slack",
+      ownerAlias: null, accountAlias: null, workspaceAlias: null, deviceAlias: null },
+    measurements: [{ id: "days", metric: "observed_foreground_days", value: "2", unit: "days",
+      period: { kind: "date", start: "2026-09-01", end: "2026-09-30", timezone: "UTC" },
+      scope: "DEVICE", coverage: "PARTIAL", temporality: "SNAPSHOT", aggregation: "NON_ADDITIVE", overlapGroup: "slack" }],
+  });
+  await first.getByLabel("Sanitized usage file").setInputFiles({ name: "summary.json", mimeType: "application/json", buffer: Buffer.from(summary) });
+  await expect(first.getByRole("radio")).toHaveCount(2);
+  await expect(first.getByRole("radio", { checked: true })).toHaveCount(0);
+  await first.getByRole("button", { name: "Import privately" }).click();
+  await expect(first).toBeVisible();
+  await first.getByRole("radio", { name: /Added by name/ }).check();
+  await first.screenshot({ path: testInfo.outputPath(`discovery-target-${width}.png`) });
+  await first.getByRole("button", { name: "Import privately" }).click();
+  await expect(page).toHaveURL(/#relationship=prop-manual-slack-1$/);
+  const state = await page.evaluate(() => JSON.parse(localStorage.getItem("proper-respect-fresh-user-fixture")!));
+  expect(state.cards).toEqual(cards);
+  expect(state.measurementCaptures).toMatchObject([{ propId: "prop-manual-slack-1", reviewedMeasurementIds: [] }]);
+  expect(state.hasPublicationAtCurrentHandle).toBe(false);
+});

@@ -12,3 +12,6 @@
 .hint { font-size: .88rem; line-height: 1.5; }
 .manual { display: inline-flex; align-items: center; min-height: 44px; }
 @media (max-width: 600px) { .source { min-height: 0; } .importForm button { width: 100%; } }
+.destination { min-width: 0; border: 1px solid var(--border, #999); border-radius: .65rem; padding: 1rem; }
+.destination label { display: flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; cursor: pointer; }
+.destination input { flex-shrink: 0; }

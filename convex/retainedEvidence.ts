@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query, type QueryCtx, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import { discoveryProduct, matchesDiscoveryProduct } from "../src/domain/discovery-import";
 import { addManualProductHandler } from "./manualProducts";
 import { sha256 } from "../src/domain/product-knowledge";
 import { MEASUREMENT_LIMITS, measurementDigest, parseMeasurementImport, reviewMeasurementImports, type Measurement } from "../src/domain/measurements";
@@ -88,6 +89,29 @@ function measurementEntries(rows: Doc<"rawEvidence">[]) {
   });
 }
 
+async function checkDiscoveryDestination(
+  ctx: MutationCtx, userId: Id<"users">, discovery: NonNullable<ReturnType<typeof discoveryProduct>>,
+  parsed: ReturnType<typeof parseMeasurementImport>, target?: Id<"props">,
+) {
+  // Repeat the picker check inside the write transaction: a stale form must
+  // not create a second identity or move a replay to another matching card.
+  const props = await ctx.db.query("props").withIndex("by_user", q => q.eq("userId", userId)).collect();
+  const products = await Promise.all(props.map(prop => ctx.db.get(prop.productId)));
+  const matches = props.filter((_, index) => {
+    const product = products[index];
+    return product && matchesDiscoveryProduct(discovery, product);
+  });
+  if (!target && matches.length) throw userError("Choose the existing card for this discovery summary.");
+  if (target && !matches.some(prop => prop._id === target)) throw userError("Matching card unavailable. Choose the tool named in the summary.");
+  for (const match of matches) {
+    if (match._id === target) continue;
+    const key = canonicalMeasurementIdentity(userId, match._id, parsed.adapter, parsed.sourceKey, parsed.captureId);
+    if (await ctx.db.query("rawEvidence").withIndex("by_dedup_key", q => q.eq("dedupKey", key)).first()) {
+      throw userError("This summary was already imported on another card.");
+    }
+  }
+}
+
 export const importMeasurements = mutation({
   args: {
     propId: v.optional(v.id("props")), text: v.string(), productName: v.optional(v.string()), website: v.optional(v.string()),
@@ -97,6 +121,11 @@ export const importMeasurements = mutation({
     const user = await requireUser(ctx);
     const parsed = parseMeasurementImport(args.text);
     if (args.expectedSource && args.expectedSource !== parsed.adapter) throw userError("This file belongs to a different measurement source. Choose its matching import option.");
+    const discovery = discoveryProduct(parsed);
+    if (discovery) {
+      if (args.website || (args.productName && args.productName !== discovery.name)) throw userError("Use the tool named in this discovery summary.");
+      await checkDiscoveryDestination(ctx, user._id, discovery, parsed, args.propId);
+    }
     // Validate before creating the first relationship. Convex commits this whole
     // mutation atomically, including replay and history-bound checks below.
     const name = parsed.adapter === "claude-code" ? "Claude Code" : parsed.adapter === "codex" ? "Codex" : args.productName;
@@ -108,6 +137,7 @@ export const importMeasurements = mutation({
     const { prop } = await ownedMeasurementProp(ctx, propId);
     const product = await ctx.db.get(prop.productId);
     if (!product) throw userError("Product unavailable.");
+    if (discovery && !args.propId && !matchesDiscoveryProduct(discovery, product)) throw userError("Matching card unavailable. Choose the tool named in the summary.");
     if ((parsed.adapter === "claude-code" && product.slug !== "claude-code") || (parsed.adapter === "codex" && product.slug !== "codex")) throw userError("Attach this native capture to its matching product.");
     const dedupKey = canonicalMeasurementIdentity(user._id, propId, parsed.adapter, parsed.sourceKey, parsed.captureId);
     const previous = await ctx.db.query("rawEvidence").withIndex("by_dedup_key", q => q.eq("dedupKey", dedupKey)).unique();

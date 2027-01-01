@@ -328,3 +328,88 @@ test("revoking a connection leaves imported historical measurements and owner de
   expect(await owner.query(read, { propId })).toEqual(before);
   expect(await t.run(ctx => ctx.db.get(propId))).toMatchObject({ status: "ACTIVE", visibility: "PRIVATE", relationshipVersion: 1 });
 });
+
+function discoveryPacket(alias = "slack") {
+  return input("synthetic-discovery", "2", {
+    source: { ...source, namespace: "local-discovery", sourceAlias: alias, accountAlias: null, workspaceAlias: null },
+    measurements: [{ id: "days", metric: "observed_foreground_days", value: "2", unit: "days",
+      period: { kind: "date", start: "2026-09-01", end: "2026-09-30", timezone: "UTC" },
+      scope: "DEVICE", coverage: "PARTIAL", temporality: "SNAPSHOT", aggregation: "NON_ADDITIVE", overlapGroup: alias }],
+  });
+}
+
+test("discovery requires an explicit existing Slack card instead of creating a manual duplicate", async () => {
+  const { owner, t, propId } = await fixture();
+  await t.run(async ctx => {
+    const prop = await ctx.db.get(propId);
+    await ctx.db.patch(prop!.productId, { name: "Slack", slug: "slack", domain: "slack.com" });
+  });
+  await expect(owner.mutation(retain, { text: discoveryPacket(), productName: "Slack" })).rejects.toThrow("Choose");
+  expect(await t.run(ctx => ctx.db.query("props").collect())).toHaveLength(1);
+});
+
+test("only the chosen Slack card receives private observations, even across retries", async () => {
+  const { owner, other, t, propId } = await fixture();
+  const text = discoveryPacket();
+  const manual = await owner.mutation(retain, { text, productName: "Slack" });
+  const directoryId = await t.run(async ctx => {
+    const productId = await ctx.db.insert("products", { name: "Slack", slug: "slack", domain: "slack.com", description: "" });
+    const original = await ctx.db.get(propId);
+    return ctx.db.insert("props", { productId, userId: original!.userId, status: "ACTIVE", visibility: "PRIVATE", headline: "", note: "" });
+  });
+  await expect(owner.mutation(retain, { text, propId })).rejects.toThrow("unavailable");
+  await expect(other.mutation(retain, { text, propId: directoryId })).rejects.toThrow("unavailable");
+  await expect(owner.mutation(retain, { text, propId: directoryId })).rejects.toThrow("already imported");
+  const next = { text: text.replace("synthetic-discovery", "second"), propId: directoryId };
+  const saved = await owner.mutation(retain, next);
+  expect(await owner.mutation(retain, next)).toEqual({ ...saved, duplicate: true });
+  expect(await owner.query(read, { propId: manual.propId })).toHaveLength(1);
+  expect(await owner.query(read, { propId: directoryId })).toMatchObject([{ rawEvidenceId: saved.rawEvidenceId,
+    reviewedMeasurementIds: [], measurements: [{ metric: "observed_foreground_days", value: "2", scope: "DEVICE", coverage: "PARTIAL" }] }]);
+  expect(await t.run(ctx => ctx.db.query("props").collect())).toHaveLength(3);
+  expect(await t.run(ctx => ctx.db.query("publishedProfiles").collect())).toEqual([]);
+});
+
+test("discovery leaves connected GitHub activity and its original intact", async () => {
+  const { owner, t } = await fixture();
+  await t.mutation(makeFunctionReference<"mutation">("connectors:saveConnectedSnapshot"), {
+    authSubject: "owner", provider: "GITHUB", providerAccountId: "U_example", accountLabel: "github.com/example", ciphertext: "test-only", iv: "test-only",
+    product: { name: "GitHub", slug: "github", domain: "github.com", description: "Code" },
+    activity: { kind: "contributionCalendar", attributionScope: "PERSONAL", capturedAt: "2026-09-16T00:00:00.000Z", freshness: "FRESH", provenanceLabel: "GitHub", total: 51, days: [] },
+    metricKey: "github.contributions", value: 51,
+  });
+  const before = await t.run(ctx => ctx.db.query("props").collect());
+  const github = before.find(prop => prop.activity)!;
+  const original = await t.run(ctx => ctx.db.query("rawEvidence").first());
+  await expect(owner.mutation(retain, { propId: github._id, text: discoveryPacket() })).rejects.toThrow("unavailable");
+  const saved = await owner.mutation(retain, { propId: github._id, text: discoveryPacket("github") });
+  expect(await t.run(ctx => ctx.db.query("props").collect())).toEqual(before);
+  expect(await t.run(ctx => ctx.db.get(original!._id))).toEqual(original);
+  expect(await t.run(ctx => ctx.db.get(saved.rawEvidenceId as Id<"rawEvidence">))).toMatchObject({
+    measurementPropId: github._id, captureProvenance: { activityActor: { kind: "UNKNOWN" }, origin: { issuer: "OWNER_SUPPLIED_SANITIZED_EXPORT" } },
+  });
+  expect(await t.run(ctx => ctx.db.query("publishedProfiles").collect())).toEqual([]);
+});
+
+test("discovery refuses conflicting tool and account attribution before creating a card", async () => {
+  const { t, owner } = await fixture();
+  const text = discoveryPacket();
+  await expect(owner.mutation(retain, { productName: "GitHub", text })).rejects.toThrow("tool named");
+  await expect(owner.mutation(retain, { productName: "Slack", text: text.replace('"overlapGroup":"slack"', '"overlapGroup":"github"') })).rejects.toThrow("supported discovery");
+  await expect(owner.mutation(retain, { productName: "Slack", text: text.replace('"accountAlias":null', '"accountAlias":"someone"') })).rejects.toThrow("supported discovery");
+  expect(await t.run(ctx => ctx.db.query("props").collect())).toHaveLength(1);
+  expect(await t.run(ctx => ctx.db.query("rawEvidence").collect())).toEqual([]);
+});
+
+test.each(["notebook.google", "notebook.google.com", "notebooklm.google", "notebooklm.google.com"])(
+  "discovery reuses a named Gemini Notebook card at %s", async domain => {
+    const { owner, t, propId } = await fixture();
+    await t.run(async ctx => {
+      const prop = await ctx.db.get(propId);
+      await ctx.db.patch(prop!.productId, { name: "Gemini Notebook", slug: "manual-gemini-123", domain });
+    });
+    const text = discoveryPacket("gemini-notebook");
+    expect((await owner.mutation(retain, { propId, text })).propId).toBe(propId);
+    expect(await t.run(ctx => ctx.db.query("props").collect())).toHaveLength(1);
+  },
+);
