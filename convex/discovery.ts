@@ -1,3 +1,4 @@
+import { currentNotebookProduct } from "../src/domain/notebook-identity";
 import { v } from "convex/values";
 import { ensureProductBrand } from "./productBrands";
 import { evidenceSourceTypeValidator, rawSignalValidator } from "./validators";
@@ -207,6 +208,7 @@ export async function ingestSignalsForOwner(ctx: MutationCtx, args: {
       .query("products")
       .withIndex("by_slug", (q) => q.eq("slug", proposal.product.slug))
       .unique();
+    if (product) product = currentNotebookProduct(product);
     if ((prop && !product) || (product && (
       product.slug !== proposal.product.slug ||
       product.domain.trim().toLowerCase() !== proposal.product.domain.trim().toLowerCase()
