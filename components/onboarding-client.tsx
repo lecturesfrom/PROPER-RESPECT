@@ -45,6 +45,7 @@ import { previewedUser } from "@/src/domain/search-listing";
 import { StackPicker } from "./stack-builder";
 import { ShareAllSection } from "./share-all-step";
 import { useWholeCollection, Walkthrough, type LinesRequest } from "./walkthrough";
+import { StartDateInput } from "./start-date-input";
 import { MeasurementSharingChoices } from "./measurement-review";
 import { FirstResultPanel, useFirstResultSource } from "./first-result";
 import { SignedOutCollection } from "./signed-out-collection";
@@ -133,7 +134,7 @@ export function AddProductForm({ onAdd, onAdded }: { onAdd: (input: ManualProduc
   </div></Fold>;
 }
 
-function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOrigin?: string; deletionProblem?: string; onDeleteAccount: () => void }) {
+function Builder({ publicOrigin, deletionProblem, onDeleteAccount, voice = false }: { publicOrigin?: string; deletionProblem?: string; onDeleteAccount: () => void; voice?: boolean }) {
   const source = useFirstResultSource();
   const convex = useConvex();
   const { user: clerkUser } = useUser();
@@ -496,7 +497,7 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
       <SetupSteps progress={progress} />
       {message && <div className="collection-message"><p className="message" role="status">{message}</p><button type="button" className="secondary-action" onClick={() => setMessage("")}>Close</button></div>}
       <StackPicker mode={{ kind: "signed-in", held: heldSlugs, needsAddress: handleState !== "published" && publicIdentityClaimed === false }} />
-      {state.privateInventoryAvailable && <Walkthrough {...whole} linesRequest={linesRequest} onPreview={() => setSharePreviewRequest(count => count + 1)} />}
+      {state.privateInventoryAvailable && <Walkthrough {...whole} voice={voice} linesRequest={linesRequest} onPreview={() => setSharePreviewRequest(count => count + 1)} />}
       {state.privateInventoryAvailable ? <OwnerCollection brandEnrichmentAvailable={Boolean(state.brandEnrichmentAvailable)} /> : <p role="status">Your collection is temporarily unavailable. Existing evidence remains unchanged.</p>}
       {state.brandEnrichmentAvailable && <CollectionBrandPreparation key={state.user._id} propIds={[...new Map(state.cards.filter(card => card.product).map(card => [card.prop.productId, card.prop._id])).values()]} />}
       <AddProductForm onAdd={addManualProduct} onAdded={(propId, status) => { if (status === undefined) openRelationship(propId); }} />
@@ -618,14 +619,11 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
                   </label>
                   <label className="review-field">
                     When you started using it (optional)
-                    <input
-                      type="date"
+                    <StartDateInput
                       value={edit.startedAt}
                       readOnly={state.privateInventoryAvailable}
-                      onChange={(event) =>
-                        updateReview(card.prop._id, edit, {
-                          startedAt: event.target.value,
-                        })
+                      onChange={(startedAt) =>
+                        updateReview(card.prop._id, edit, { startedAt })
                       }
                     />
                   </label>
@@ -900,7 +898,8 @@ function Builder({ publicOrigin, deletionProblem, onDeleteAccount }: { publicOri
   );
 }
 
-export function OnboardingClient({ publicOrigin }: { publicOrigin?: string }) {
+/** `voice` offers the rapid fire voice walkthrough; the server decides it (src/server/voice-onboarding.ts). */
+export function OnboardingClient({ publicOrigin, voice = false }: { publicOrigin?: string; voice?: boolean }) {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const { isLoaded } = useAuth();
   // Held here, above the sign-in check, so the last screen stays once the sign-in itself is gone.
@@ -910,7 +909,7 @@ export function OnboardingClient({ publicOrigin }: { publicOrigin?: string }) {
   if (!isLoaded) return <SignedOutCollection session="checking" />;
   return (
     <Show when="signed-in" fallback={<SignedOutCollection session="signed-out" />}>
-      {isAuthenticated ? <Builder publicOrigin={publicOrigin} deletionProblem={deletion.problem} onDeleteAccount={() => setDeletion({ running: true })} /> : <main className="system-message">
+      {isAuthenticated ? <Builder publicOrigin={publicOrigin} voice={voice} deletionProblem={deletion.problem} onDeleteAccount={() => setDeletion({ running: true })} /> : <main className="system-message">
         <p role="status">{isLoading ? "Verifying your session…" : "Could not verify your session. Reload this page to retry."}</p>
       </main>}
     </Show>

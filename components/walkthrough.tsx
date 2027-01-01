@@ -21,6 +21,9 @@ import {
   recordQueue, startRecordSession, startSession, walkthroughLine, walkthroughQueue, walkthroughReason, walkthroughSave,
   type WalkthroughAnswer, type WalkthroughCard, type WalkthroughChoice, type WalkthroughItem, type WalkthroughOutcome, type WalkthroughSession,
 } from "@/src/client/walkthrough";
+import { rapidFireUrl, withoutRapidFire } from "@/src/client/rapid-fire";
+import { RapidFire } from "./rapid-fire";
+import { StartDateInput } from "./start-date-input";
 import { StartProofField, useStartProof } from "./start-proof-field";
 import styles from "./walkthrough.module.css";
 
@@ -28,10 +31,10 @@ import styles from "./walkthrough.module.css";
 const USES_SHOWN = 5;
 const SOURCES_READ = 5;
 
-const choiceLabel = (choice: WalkthroughChoice) => choice === "NEVER" ? "Never used it" : levelLabel(choice);
+export const choiceLabel = (choice: WalkthroughChoice) => choice === "NEVER" ? "Never used it" : levelLabel(choice);
 const isMoreChoice = (choice: WalkthroughChoice | undefined) => MORE_CHOICES.some(more => more === choice);
 
-function ChoiceCard({ choice }: { choice: WalkthroughChoice }) {
+export function ChoiceCard({ choice }: { choice: WalkthroughChoice }) {
   return <label className={styles.choice} data-never={choice === "NEVER" ? "" : undefined}>
     <Radio value={choice} className={styles.radio}><RadioIndicator className={styles.dot} /></Radio>
     {choiceLabel(choice)}
@@ -47,7 +50,7 @@ function choiceHint(choice: WalkthroughChoice | undefined, never: ReturnType<typ
     : `${name} has evidence or a published card attached, so it stays in your collection as it is. Nothing new is saved.`;
 }
 
-function ProductMark({ product }: { product: WalkthroughItem["card"]["product"] }) {
+export function ProductMark({ product }: { product: WalkthroughItem["card"]["product"] }) {
   const icon = officialProductIcon(product);
   const [failed, setFailed] = useState(false);
   if (!icon || failed) return <span className={styles.mark} style={{ background: toolColor(product.name) }} aria-hidden="true">{toolInitials(product.name)}</span>;
@@ -56,7 +59,7 @@ function ProductMark({ product }: { product: WalkthroughItem["card"]["product"] 
   return <span className={styles.mark} style={{ background: "transparent" }} aria-hidden="true"><img src={icon.path} alt="" width={48} height={48} onError={() => setFailed(true)} /></span>;
 }
 
-function ToolScreen({ item, progress, onDone, onLeave }: {
+export function ToolScreen({ item, progress, onDone, onLeave }: {
   item: WalkthroughItem; progress: string; onDone: (outcome: WalkthroughOutcome, name: string) => void; onLeave: () => void;
 }) {
   const { card } = item;
@@ -154,7 +157,7 @@ function ToolScreen({ item, progress, onDone, onLeave }: {
     </fieldset>}
 
     {fields.asksSince && <label className={styles.field}>Since (optional)
-      <input type="date" value={answer.startedAt} aria-describedby={`${ids}-since`} disabled={busy} onChange={event => change({ startedAt: event.target.value })} />
+      <StartDateInput value={answer.startedAt} aria-describedby={`${ids}-since`} disabled={busy} onChange={startedAt => change({ startedAt })} />
       <span id={`${ids}-since`} className={styles.hint}>Leave it blank if you don&apos;t know. Signup dates aren&apos;t first use.</span>
     </label>}
     {fields.asksSince && <StartProofField productName={product.name} source={startProof} startedAt={answer.startedAt} disabled={busy}
@@ -229,8 +232,10 @@ function PageSummary({ session, cards, removed, onPreview, onClose }: {
  */
 export type LinesRequest = Readonly<{ propIds: readonly string[] }>;
 
-export function Walkthrough({ cards, collection = "read", linesRequest = null, onPreview }: {
+export function Walkthrough({ cards, collection = "read", linesRequest = null, onPreview, voice = false }: {
   cards: readonly WalkthroughCard[];
+  /** Offers rapid fire by voice next to the one-at-a-time path (voice onboarding prototype, off unless turned on). */
+  voice?: boolean;
   /** How much of the collection has arrived: nothing yet, some pages with more being read, or all of it. */
   collection?: "starting" | "reading" | "read";
   /** Each new request starts a walk over just these records, such as the ones a share preview kept private for want of a line. */
@@ -242,6 +247,11 @@ export function Walkthrough({ cards, collection = "read", linesRequest = null, o
   const queue = useMemo(() => walkthroughQueue(cards), [cards]);
   const [stored, setSession] = useState<WalkthroughSession | null>(null);
   const [removed, setRemoved] = useState<string[]>([]);
+  const [rapid, setRapid] = useState(false);
+  // The walkthrough mounts only in the browser (after sign-in), so the address can be read on the first render.
+  const [pendingRapid, setPendingRapid] = useState(() => typeof window !== "undefined" && withoutRapidFire(window.location.href) !== undefined);
+  // Rapid fire answers from a snapshot of the queue, so cards it has just saved don't vanish under it.
+  const [rapidQueue, setRapidQueue] = useState<readonly WalkthroughItem[]>([]);
   // A new request replaces whatever walk was open. It waits until the whole collection is read, so a requested record
   // on a later page is there to be asked about.
   const [seenRequest, setSeenRequest] = useState<LinesRequest | null>(null);
@@ -263,7 +273,19 @@ export function Walkthrough({ cards, collection = "read", linesRequest = null, o
   // A walk over requested records asks about exactly those, whatever the product-level queue holds.
   const asked = session?.records ? recordQueue(cards, session.records) : queue;
   const reading = !session && collection === "reading";
-  if (!session && !reading && (queue.length === 0 || collection !== "read")) return null;
+  // Opening rapid fire reloads the page so it carries the microphone policy. The reload opens it once the whole queue is
+  // here (state adjusted during render, as React's docs show), then takes the flag off the address.
+  if (pendingRapid && voice && !rapid && !session && collection === "read" && queue.length > 0) {
+    setPendingRapid(false);
+    setRemoved([]);
+    setRapidQueue(queue);
+    setRapid(true);
+  }
+  useEffect(() => {
+    const rest = rapid ? withoutRapidFire(window.location.href) : undefined;
+    if (rest !== undefined) window.history.replaceState(window.history.state, "", rest);
+  }, [rapid]);
+  if (!rapid && !session && !reading && (queue.length === 0 || collection !== "read")) return null;
   const current = session && currentTool(session, asked);
 
   function done(propId: string, outcome: WalkthroughOutcome, name: string) {
@@ -281,9 +303,14 @@ export function Walkthrough({ cards, collection = "read", linesRequest = null, o
     <p className="onboarding-kicker">ONE AT A TIME / PRIVATE FIRST</p>
     <h2 id={`${ids}-title`}>Go through your tools</h2>
     {reading && <p role="status" className={styles.lede}>Reading the rest of your collection…</p>}
-    {!session && !reading && <>
+    {rapid && <RapidFire queue={rapidQueue} cards={cards} onLeave={() => setRapid(false)}
+      onFinish={(finished, names) => { setRapid(false); setRemoved(names); setSession(finished); }} />}
+    {!rapid && !session && !reading && <>
       <p className={styles.lede}>{queue.length === 1 ? "1 tool is" : `${queue.length} tools are`} waiting for your answer. One tool per screen: how you use it, what you use it for, and the line on its card. Each answer saves privately as you go.</p>
-      <button type="button" className="primary-action" onClick={() => { setRemoved([]); setSession(startSession(queue)); }}>Go through your tools one at a time</button>
+      <div className={styles.actions}>
+        <button type="button" className="primary-action" onClick={() => { setRemoved([]); setSession(startSession(queue)); }}>Go through your tools one at a time</button>
+        {voice && <button type="button" className="secondary-action" onClick={() => window.location.assign(rapidFireUrl(window.location.href))}>Rapid fire by voice</button>}
+      </div>
     </>}
     {session && current && <ToolScreen key={current.propId} item={current} progress={progressLine(session, asked)}
       onDone={(outcome, name) => done(current.propId, outcome, name)} onLeave={() => setSession(null)} />}
