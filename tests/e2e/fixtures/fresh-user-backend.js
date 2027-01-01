@@ -121,16 +121,18 @@ const mutations = {
     return { removed: true };
   },
   "retainedEvidence:importMeasurements": async args => {
-    record("importMeasurements", { expectedSource: args.expectedSource });
+    record("importMeasurements", { expectedSource: args.expectedSource, propId: args.propId });
     const parsed = parseMeasurementImport(args.text);
     if (args.expectedSource && args.expectedSource !== parsed.adapter) throw new Error("This export does not match the selected source.");
     const captures = state.measurementCaptures ?? [];
     const existing = captures.find(capture => capture.digest === parsed.digest);
     if (existing) return { propId: existing.propId, rawEvidenceId: existing.rawEvidenceId, duplicate: true };
-    const name = parsed.adapter === "claude-code" ? "Claude Code" : parsed.adapter === "codex" ? "Codex" : args.productName;
+    const selected = args.propId && state.cards.find(card => card.prop._id === args.propId);
+    if (args.propId && !selected) throw new Error("Relationship unavailable.");
+    const name = selected ? selected.product.name : parsed.adapter === "claude-code" ? "Claude Code" : parsed.adapter === "codex" ? "Codex" : args.productName;
     if (!name) throw new Error("Name the product for this packet.");
     const slug = parsed.adapter === "metric-packet" ? name.toLowerCase().replaceAll(" ", "-") : parsed.adapter;
-    const prior = state.cards.find(card => card.product.slug === slug);
+    const prior = selected || state.cards.find(card => card.product.slug === slug);
     const product = prior?.product ?? { _id: `product-${slug}`, _creationTime: 1, name, slug, domain: parsed.adapter === "claude-code" ? "claude.com" : parsed.adapter === "codex" ? "openai.com" : "", description: "Synthetic imported product" };
     const prop = prior?.prop ?? { _id: `measurement-${slug}`, _creationTime: 1, userId: state.user._id, productId: product._id, visibility: "DRAFT", status: "TESTING", headline: "", note: "" };
     const capture = { propId: prop._id, rawEvidenceId: `evidence-${captures.length}`, digest: parsed.digest, capturedAt: parsed.capturedAt, source: parsed.source, adapter: parsed.adapter, measurements: reviewMeasurementImports([parsed]), reviewedMeasurementIds: [], reviewVersion: 0 };

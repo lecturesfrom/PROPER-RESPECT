@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { discoveryProduct, matchesDiscoveryProduct } from "@/src/domain/discovery-import";
+import { useWholeCollection } from "./walkthrough";
 import { useMutation } from "convex/react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { MEASUREMENT_LIMITS, parseMeasurementImport } from "@/src/domain/measurements";
@@ -46,10 +48,53 @@ export function FirstResultPanel({ source, busy, onConnectGithub, mode = "first"
   </section>;
 }
 
+function parseFile(text: string) {
+  try { JSON.parse(text); } catch { throw new Error("This file is not valid JSON. Check the sanitized export and try again."); }
+  return parseMeasurementImport(text);
+}
+
+type DiscoveryTool = NonNullable<ReturnType<typeof discoveryProduct>>;
+
+function DiscoveryDestination({ tool, busy }: { tool: DiscoveryTool; busy: boolean }) {
+  const { cards, collection } = useWholeCollection();
+  if (collection !== "read") return <p role="status">Checking your collection…</p>;
+  const matches = cards.flatMap(({ prop, product }) => product && matchesDiscoveryProduct(tool, product) ? [{ prop, product }] : []);
+  return <fieldset disabled={busy} className={styles.destination}>
+    <legend>{tool.name} · Choose where to save this summary</legend>
+    <p>This file counts days the tool was in front on a device. It does not verify who used it or replace existing evidence.</p>
+    {matches.map(({ prop, product }) => <label key={prop._id}>
+      <input type="radio" name="destination" required value={prop._id} />
+      {product.name} · {product.domain || "No website"} · {product.slug === tool.slug ? "Directory" : "Added by name"}
+      {prop.headline && ` · ${prop.headline}`}
+    </label>)}
+    {!matches.length && <label><input type="radio" name="destination" required value="new" />Create a private {tool.name} card</label>}
+  </fieldset>;
+}
+
 export function MeasurementImport({ source, propId }: { source: Exclude<FirstResultSource, "github" | "manual">; propId?: Id<"props"> }) {
   const importMeasurements = useMutation(api.retainedEvidence.importMeasurements);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [tool, setTool] = useState<DiscoveryTool | null>(null);
+  const [checking, setChecking] = useState(false);
+  const selectedFile = useRef<File | null>(null);
+  async function inspect(file: File | null) {
+    selectedFile.current = file;
+    setTool(null);
+    setError("");
+    setChecking(false);
+    if (!file || source !== "metric-packet" || propId || file.size > MEASUREMENT_LIMITS.bytes) return;
+    setChecking(true);
+    try {
+      const text = await file.text();
+      if (selectedFile.current !== file) return;
+      setTool(discoveryProduct(parseFile(text)));
+    } catch (reason) {
+      if (selectedFile.current === file) setError(errorMessage(reason, "Choose a supported usage file."));
+    } finally {
+      if (selectedFile.current === file) setChecking(false);
+    }
+  }
   async function submit(form: HTMLFormElement) {
     const data = new FormData(form);
     const file = data.get("measurements");
@@ -59,12 +104,15 @@ export function MeasurementImport({ source, propId }: { source: Exclude<FirstRes
     setError("");
     try {
       const text = await file.text();
-      try { JSON.parse(text); } catch { throw new Error("This file is not valid JSON. Check the sanitized export and try again."); }
-      const parsed = parseMeasurementImport(text);
+      const parsed = parseFile(text);
       if (parsed.adapter !== source) throw new Error("This file belongs to a different measurement source. Choose its matching import option.");
+      const discovery = discoveryProduct(parsed);
+      const choice = data.get("destination");
+      if (discovery && !propId && (!choice || tool?.slug !== discovery.slug)) throw new Error("Choose a destination for this discovery summary.");
+      const target = propId ?? (discovery && choice !== "new" ? choice as Id<"props"> : undefined);
       const result = await importMeasurements({ text, expectedSource: source,
-        ...(propId ? { propId } : {}),
-        ...(source === "metric-packet" && !propId ? { productName: String(data.get("productName") ?? "").trim(), website: String(data.get("website") ?? "").trim() || undefined } : {}),
+        ...(target ? { propId: target } : {}),
+        ...(source === "metric-packet" && !target ? { productName: discovery?.name ?? String(data.get("productName") ?? "").trim(), website: String(data.get("website") ?? "").trim() || undefined } : {}),
       });
       selectFirstResultSource(null);
       openRelationship(result.propId);
@@ -74,17 +122,19 @@ export function MeasurementImport({ source, propId }: { source: Exclude<FirstRes
     } finally { setBusy(false); }
   }
   return <form className={styles.importForm} onSubmit={event => { event.preventDefault(); void submit(event.currentTarget); }}>
-    <p>{source === "metric-packet" ? "Use a proper-measurements-v1 packet prepared from a product’s reported metrics. This does not connect Clay, your browser, or your device." : "Choose a sanitized usage JSON export. This imports the file you select; it does not connect to your device."}</p>
+    <p>{source === "metric-packet" ? "Choose a discovery summary or a proper-measurements-v1 file. For a discovery summary, choose the matching card after you pick the file." : "Choose a sanitized usage JSON export. This imports the file you select; it does not connect to your device."}</p>
     <details><summary>Which JSON format?</summary>
       <p>{source === "claude-code" ? "Accepts claude-code-native-metrics-v1 captures with exact quantities and nanosecond intervals. Raw telemetry, chat histories, and usage-cost reports are not accepted." : source === "codex" ? "Accepts sanitized account/usage/read captures. Daily buckets and lifetime totals stay separate. Local session files and Markdown reports are not accepted." : "Accepts proper-measurements-v1 packets. Each measurement needs an exact decimal string or null for unknown, plus its period, scope, coverage, and aggregation rules."}</p>
     </details>
     <p className={styles.hint}>Remove API keys, tokens, prompts, and personal content before uploading. Reported totals keep their original scope, period, and coverage. Imports stay private.</p>
-    {source === "metric-packet" && !propId && <div className="form-grid">
+    <label>Sanitized usage file<input name="measurements" type="file" accept=".json,application/json" required disabled={busy}
+      onChange={event => void inspect(event.currentTarget.files?.[0] ?? null)} /></label>
+    {tool && <DiscoveryDestination tool={tool} busy={busy} />}
+    {source === "metric-packet" && !propId && !tool && <div className="form-grid">
       <label>Product name<input name="productName" required maxLength={120} disabled={busy} /></label>
       <label>Product website (optional)<input name="website" placeholder="product.com" disabled={busy} /></label>
     </div>}
-    <label>Sanitized usage file<input name="measurements" type="file" accept=".json,application/json" required disabled={busy} /></label>
-    <button type="submit" className="primary-action" disabled={busy}>{busy ? "Importing…" : "Import privately"}</button>
+    <button type="submit" className="primary-action" disabled={busy || checking}>{busy ? "Importing…" : "Import privately"}</button>
     {error && <p role="alert">{error}</p>}
   </form>;
 }
