@@ -10,7 +10,7 @@ const modules = import.meta.glob("./**/*.ts");
 
 afterEach(() => vi.unstubAllEnvs());
 
-async function fixture(bound = true, freshAccount = false) {
+async function fixture(bound = true, freshAccount = false, vendor = "Devin") {
   vi.stubEnv("CONVEX_SITE_URL", "https://test.convex.site");
   const t = convexTest(schema, modules);
   const owner = t.withIdentity({ subject: "owner" });
@@ -20,7 +20,7 @@ async function fixture(bound = true, freshAccount = false) {
   const storageId = await t.run(ctx => ctx.storage.store(new Blob([content], { type: "application/json" })));
   // convex-test store() omits contentType; seed the metadata a real upload records.
   await t.run(ctx => ctx.db.patch(storageId as unknown as Id<"rawEvidence">, { contentType: "application/json" } as never));
-  const upload = { storageId, filename: "devin-export.json", mimeType: "application/json", byteSize: content.length, sourceType: "SCREENSHOT" as const, vendor: "Devin" };
+  const upload = { storageId, filename: "devin-export.json", mimeType: "application/json", byteSize: content.length, sourceType: "SCREENSHOT" as const, vendor };
   if (bound) {
     const { ticketId } = await owner.mutation(api.onboarding.beginUpload, { filename: upload.filename, mimeType: upload.mimeType, byteSize: upload.byteSize, vendor: upload.vendor });
     // Emulate the internal byte-receiving action after seeding its storage metadata.
@@ -51,6 +51,14 @@ test("an uploaded original is linked to its private product supporting details",
   expect(context.page[0]).toMatchObject({ uploadedFile: { filename: upload.filename, mimeType: upload.mimeType, byteSize: upload.byteSize } });
   expect(prop?.activity).toBeUndefined();
   expect(prop?.confirmedAt).toBeUndefined();
+});
+
+test.each(["Gemini Notebook", "NotebookLM"])("an upload for %s makes a card that opens its current home page", async vendor => {
+  const { t, owner, upload } = await fixture(true, false, vendor);
+  await owner.mutation(api.onboarding.retainUpload, upload);
+  const saved = await t.run(async ctx => ({ link: await ctx.db.query("links").unique(), draft: await ctx.db.query("draftImports").unique() }));
+  expect(saved.link).toMatchObject({ url: "https://notebook.google.com", label: "Open Gemini Notebook", isPrimary: true });
+  expect(saved.draft).toMatchObject({ suggestedUrl: "https://notebook.google.com", suggestedProductName: "Gemini Notebook" });
 });
 
 test("replaying the same upload returns the existing capture without adding evidence or proofs", async () => {
