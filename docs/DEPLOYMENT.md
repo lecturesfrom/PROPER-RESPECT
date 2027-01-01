@@ -272,7 +272,9 @@ Vercel key. Each of these now stops a release while production is untouched:
 | The Convex key is missing, for another deployment, or can't write variables | `backend`, before its deploy |
 
 `website-check` runs `scripts/release-website-check.sh`, which only reads from
-Vercel. It also warns when the key has under 14 days left. The key stays in
+Vercel. It also warns when the key has under 14 days left. A pass counts for a
+day, or until an hour before the key expires; after that `backend` refuses to
+deploy, and **Re-run all jobs** checks again. The key stays in
 `production-frontend`, so the check waits for the same reviewer as the deploy.
 GitHub asks for a review per job, so that environment asks twice: once for the
 check, once for the deploy.

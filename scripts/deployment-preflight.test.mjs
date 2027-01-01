@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -308,17 +308,21 @@ process.stdout.write(String(status));
 `, { mode: 0o755 });
   const result = spawnSync("bash", ["scripts/release-website-check.sh"], {
     encoding: "utf8",
-    env: { PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmpdir(), VERCEL_TOKEN: "secret-key", VERCEL_ORG_ID: VERCEL_TEAM, VERCEL_PROJECT_ID: VERCEL_PROJECT, ...env },
+    env: { PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmpdir(), VERCEL_TOKEN: "secret-key", VERCEL_ORG_ID: VERCEL_TEAM, VERCEL_PROJECT_ID: VERCEL_PROJECT, GITHUB_OUTPUT: join(bin, "output"), ...env },
   });
+  const written = existsSync(join(bin, "output")) ? readFileSync(join(bin, "output"), "utf8") : "";
   rmSync(bin, { recursive: true, force: true });
   const output = result.stdout + result.stderr;
-  assert.doesNotMatch(output, /secret-key|account-detail/);
-  return { status: result.status, output };
+  assert.doesNotMatch(output + written, /secret-key|account-detail/);
+  // Only a pass says how long it counts.
+  const goodUntil = /^good_until=(\d+)\n$/.exec(written)?.[1];
+  assert.equal(goodUntil !== undefined, result.status === 0);
+  return { status: result.status, output, hours: goodUntil && Math.round((goodUntil - Date.now() / 1000) / 360) / 10 };
 }
 const inDays = days => [200, { token: { expiresAt: Date.now() + days * 86_400_000 } }];
 
 test("the website check passes when Vercel can take the deploy", () => {
-  const ready = { status: 0, output: "Vercel is ready for the website deploy.\n" };
+  const ready = { status: 0, output: "Vercel is ready for the website deploy.\n", hours: 24 };
   assert.deepEqual(runWebsiteCheck(), ready);
   assert.deepEqual(runWebsiteCheck({ project: { paused: false, autoAssignCustomDomains: true }, token: inDays(60) }), ready);
 });
@@ -337,6 +341,8 @@ test("the website check stops, with a reason, on everything that would fail the 
     [{ project: { id: "prj_other" } }, /doesn't describe the proper-respect project/],
     [{ project: { paused: true } }, /has paused the proper-respect project/],
     [{ project: { autoAssignCustomDomains: false } }, /don't take proper-respect\.com/],
+    [{ token: inDays(0.5 / 24) }, /expires within the hour/],
+    [{ token: inDays(-1) }, /expires within the hour/],
   ]) {
     const result = runWebsiteCheck(input);
     assert.equal(result.status, 1, JSON.stringify(input));
@@ -345,14 +351,30 @@ test("the website check stops, with a reason, on everything that would fail the 
   }
 });
 
-test("the website check warns before the key expires, and never stops on that", () => {
+test("a website check counts for a day, or until an hour before the key expires", () => {
+  // The backend can wait for its approval while the key runs out.
+  assert.equal(runWebsiteCheck({ token: inDays(5 / 24) }).hours, 4);
+  assert.equal(runWebsiteCheck({ token: inDays(5) }).hours, 24);
+  const backend = releaseJob("backend");
+  assert.match(releaseJob("website-check"), /good_until: \$\{\{ steps\.vercel\.outputs\.good_until \}\}/);
+  assert.match(backend, /GOOD_UNTIL: \$\{\{ needs\.website-check\.outputs\.good_until \}\}/);
+  const start = backend.indexOf("- name: Require a website check that still counts");
+  assert.ok(start > 0 && start < backend.indexOf("secrets.CONVEX_DEPLOY_KEY"));
+  const script = backend.slice(backend.indexOf("run: |\n", start) + 7, backend.indexOf("      # The Convex CLI", start));
+  const status = goodUntil => spawnSync("bash", ["-e", "-c", script], { env: { PATH: process.env.PATH, GOOD_UNTIL: goodUntil } }).status;
+  const now = Math.floor(Date.now() / 1000);
+  assert.equal(status(String(now + 60)), 0);
+  for (const old of [String(now - 1), "", "soon", `${now + 60}\n1`]) assert.equal(status(old), 1, JSON.stringify(old));
+});
+
+test("the website check warns before the key expires, while it can still release", () => {
   const soon = runWebsiteCheck({ token: inDays(5.5) });
   assert.equal(soon.status, 0);
   assert.match(soon.output, /::warning::VERCEL_TOKEN stops working in 5 days\./);
   // A key with no expiry, or one Vercel won't describe, is no reason to warn.
   for (const token of [[200, { token: { expiresAt: null } }], [403, {}], [200, "<html>"], [0]]) {
     const result = runWebsiteCheck({ token });
-    assert.deepEqual(result, { status: 0, output: "Vercel is ready for the website deploy.\n" }, JSON.stringify(token));
+    assert.deepEqual(result, { status: 0, output: "Vercel is ready for the website deploy.\n", hours: 24 }, JSON.stringify(token));
   }
 });
 

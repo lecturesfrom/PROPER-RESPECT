@@ -118,6 +118,9 @@ jobs:
       name: production-frontend
       # Reviewers still apply. It only keeps a check out of the deploy history.
       deployment: false
+    outputs:
+      # Seconds since 1970. The backend job refuses to start a deploy after it.
+      good_until: ${{ steps.vercel.outputs.good_until }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -131,6 +134,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/release-gate.sh
       - name: Check the Vercel key and project
+        id: vercel
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
@@ -171,6 +175,16 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Require a website check that still counts
+        # This job may have waited hours for its approval, and re-running it alone
+        # reuses the earlier check. Empty or malformed counts as run out.
+        env:
+          GOOD_UNTIL: ${{ needs.website-check.outputs.good_until }}
+        run: |
+          if ! [[ "$GOOD_UNTIL" =~ ^[0-9]+$ ]] || [ "$(date +%s)" -ge "$GOOD_UNTIL" ]; then
+            echo "::error::The website check is too old to trust. Choose Re-run all jobs on this run. Nothing was deployed."
+            exit 1
+          fi
       # The Convex CLI comes from the lockfile; --no-install below fails
       # rather than download a different version.
       - run: npm ci
